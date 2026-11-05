@@ -48,6 +48,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     if settings.APP_ENV in ("development", "test"):
         # Auto-create tables in dev/test; production relies on Alembic.
+        import app.models  # noqa: F401 — registers all ORM tables in Base.metadata
         from app.core.database import Base, engine
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
@@ -128,3 +129,4 @@ def create_app() -> FastAPI:
 
 
 app = create_app()
+

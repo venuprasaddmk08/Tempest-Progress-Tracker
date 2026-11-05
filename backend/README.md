@@ -192,6 +192,66 @@ The source document specifies both a 24-hour expiry and a "10 hours to respond, 
 
 ---
 
+## Entity Relationship Diagram (ERD)
+
+```mermaid
+erDiagram
+    users ||--o| student_profiles : "has profile"
+    users ||--o| teacher_profiles : "has profile"
+    users ||--o{ refresh_tokens : "owns"
+    users ||--o{ notifications : "receives"
+    users ||--o{ leave_audit_entries : "acts as"
+
+    teacher_profiles ||--o{ class_groups : "owns"
+    teacher_profiles ||--o{ class_shares : "granted share"
+    teacher_profiles ||--o{ invitations : "sent"
+    teacher_profiles ||--o{ announcements : "authored"
+    teacher_profiles ||--o{ leave_requests : "decides"
+
+    student_profiles ||--o{ class_memberships : "enrolled in"
+    student_profiles ||--o{ leave_requests : "submits"
+    student_profiles ||--o{ attendance_records : "has attendance"
+    student_profiles ||--o{ attendance_appeals : "appeals"
+    student_profiles ||--o{ exam_marks : "scored"
+    student_profiles ||--o{ assignment_submissions : "submits"
+    student_profiles ||--o{ study_sessions : "records"
+
+    class_groups ||--o{ class_memberships : "contains students"
+    class_groups ||--o{ class_shares : "shared with teachers"
+    class_groups ||--o{ invitations : "pending joins"
+    class_groups ||--o{ timetable_slots : "weekly schedule"
+    class_groups ||--o{ timetable_transfers : "transfer requests"
+    class_groups ||--o{ attendance_sessions : "has periods"
+    class_groups ||--o{ leave_requests : "receives leave"
+    class_groups ||--o{ exams : "scheduled assessments"
+    class_groups ||--o{ assignments : "tasks"
+    class_groups ||--o{ announcements : "broadcasts"
+
+    timetable_slots ||--o{ attendance_sessions : "slot instance"
+
+    attendance_sessions ||--o{ attendance_records : "student entries"
+    attendance_records ||--o{ attendance_appeals : "contested by"
+
+    leave_requests ||--o{ leave_audit_entries : "audit trail"
+
+    exams ||--o{ exam_marks : "results"
+    assignments ||--o{ assignment_submissions : "student submissions"
+```
+
+---
+
+## Domain Assumptions and Design Decisions
+
+1. **Account Identity Separation vs Sharing**: A single `users` table holds authentication attributes (`email`, `hashed_password`, `role`, `is_active`, `is_verified`) avoiding duplicated password hashing and token logic. Specialized profiles (`student_profiles` and `teacher_profiles`) maintain role-exclusive attributes and public IDs.
+2. **Public Identifier Formats**: Student public IDs are `S` followed by 6 digits (e.g., `S123456`), and teacher public IDs are `T` followed by 6 digits (e.g., `T123456`). Unique database constraints and application-level retry generation guarantee collision-safety.
+3. **Class Roll Numbers**: A student has a designated `roll_number` unique per class (`uq_membership_class_roll`). When new students join, their assigned roll number does not alter existing roll assignments.
+4. **Calculated Percentages & Exact Marks**: Marks are stored using exact numeric types (`Numeric(6, 2)`). Percentages and attendance shortage figures are dynamically calculated at API query time to prevent stale denormalized data.
+5. **Study Timer Persistence**: Study timers are tracked locally on the frontend while active; only completed sessions with start time, end time, and total duration are persisted in `study_sessions` to prevent excessive write traffic.
+6. **Audit Trail Retention**: Leave audit records (`leave_audit_entries`) use `ON DELETE SET NULL` on the foreign key to preserve compliance history even if a leave request is removed.
+
+---
+
 ## Timetable — documented interpretation
 
 The source document lists 8 teaching periods and a lunch interval. Even though a "board divided into 10 hours" is also mentioned, the prompts preserve only the **explicitly listed** period times. No additional periods are invented.
+

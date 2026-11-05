@@ -59,3 +59,4 @@ async def readiness(db: AsyncSession = Depends(get_db)) -> JSONResponse:
                 "detail": "database unreachable",
             },
         )
+

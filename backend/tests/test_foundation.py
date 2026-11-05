@@ -140,3 +140,4 @@ def test_bad_secret_key_raises():
         # Re-seed the correct test key
         os.environ["SECRET_KEY"] = "test-secret-key-not-for-production-use"
         cfg_mod.get_settings()  # warm up cache again
+

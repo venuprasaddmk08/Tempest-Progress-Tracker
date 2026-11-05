@@ -1,1 +1,54 @@
-"""Package init for app.models."""
+"""
+app/models/__init__.py
+──────────────────────
+Import all model modules so SQLAlchemy registers their metadata and
+Alembic can discover them for autogenerate.
+
+Add new model modules here as they are created in later phases.
+"""
+from app.models.enums import (  # noqa: F401
+    AppealStatus,
+    AssignmentStatus,
+    AttendanceState,
+    DayOfWeek,
+    ExamType,
+    InvitationStatus,
+    LeaveStatus,
+    NotificationCategory,
+    TransferStatus,
+    UserRole,
+)
+from app.models.user import (  # noqa: F401
+    RefreshToken,
+    StudentProfile,
+    TeacherProfile,
+    User,
+)
+from app.models.class_group import (  # noqa: F401
+    ClassGroup,
+    ClassMembership,
+    ClassShare,
+    Invitation,
+)
+from app.models.timetable import (  # noqa: F401
+    TimetableSlot,
+    TimetableTransfer,
+)
+from app.models.attendance import (  # noqa: F401
+    AttendanceAppeal,
+    AttendanceRecord,
+    AttendanceSession,
+    LeaveAuditEntry,
+    LeaveRequest,
+)
+from app.models.academics import (  # noqa: F401
+    Assignment,
+    AssignmentSubmission,
+    Exam,
+    ExamMark,
+)
+from app.models.communication import (  # noqa: F401
+    Announcement,
+    Notification,
+    StudySession,
+)

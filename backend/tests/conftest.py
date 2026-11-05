@@ -26,9 +26,10 @@ os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///./tempest_test.db"
 os.environ.setdefault("SECRET_KEY", "test-secret-key-not-for-production-use")
 os.environ["CORS_ORIGINS"] = ""
 
+import app.models  # noqa: E402, F401 — registers all ORM tables in Base.metadata
 from app.core.database import Base  # noqa: E402
 from app.dependencies.db import get_db  # noqa: E402
-from app.main import app  # noqa: E402
+from app.main import app as fastapi_app  # noqa: E402
 
 # Use in-memory SQLite per test to guarantee full isolation
 _TEST_DB_URL = "sqlite+aiosqlite:///:memory:"
@@ -38,13 +39,23 @@ _TEST_DB_URL = "sqlite+aiosqlite:///:memory:"
 
 @pytest_asyncio.fixture
 async def test_engine():
-    """Create an in-memory SQLite engine with schema per test function."""
+    """Create an in-memory SQLite engine with schema per test function.
+    Foreign key enforcement is enabled via PRAGMA foreign_keys = ON.
+    """
+    from sqlalchemy import event
+
     engine = create_async_engine(
         _TEST_DB_URL,
         connect_args={"check_same_thread": False},
-        # For in-memory SQLite share the same connection so schema persists
-        # across the session within a single connection:
     )
+
+    # Enable FK enforcement for SQLite (off by default)
+    @event.listens_for(engine.sync_engine, "connect")
+    def set_sqlite_pragma(dbapi_conn, _):
+        cursor = dbapi_conn.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     yield engine
@@ -75,9 +86,9 @@ async def client(db_session):
     async def _override_get_db():
         yield db_session
 
-    app.dependency_overrides[get_db] = _override_get_db
+    fastapi_app.dependency_overrides[get_db] = _override_get_db
     async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
+        transport=ASGITransport(app=fastapi_app), base_url="http://test"
     ) as ac:
         yield ac
-    app.dependency_overrides.clear()
+    fastapi_app.dependency_overrides.clear()

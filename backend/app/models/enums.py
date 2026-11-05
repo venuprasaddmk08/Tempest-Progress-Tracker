@@ -1,0 +1,87 @@
+"""
+app/models/enums.py
+────────────────────
+All SQLAlchemy-native enum types used across domain models.
+Keeping enums in one file prevents circular imports and makes it easy
+to audit valid state values.
+"""
+from __future__ import annotations
+
+import enum
+
+
+class UserRole(str, enum.Enum):
+    student = "student"
+    teacher = "teacher"
+
+
+class AttendanceState(str, enum.Enum):
+    present = "present"
+    absent = "absent"
+    late = "late"           # arrived but after period started
+    excused = "excused"     # leave-approved absence
+
+
+class LeaveStatus(str, enum.Enum):
+    pending = "pending"
+    approved = "approved"
+    rejected = "rejected"
+    expired = "expired"     # 24-hour lifecycle elapsed without decision
+
+
+class AppealStatus(str, enum.Enum):
+    pending = "pending"
+    upheld = "upheld"       # attendance record corrected
+    dismissed = "dismissed"
+
+
+class InvitationStatus(str, enum.Enum):
+    pending = "pending"
+    accepted = "accepted"
+    declined = "declined"
+    expired = "expired"
+
+
+class TransferStatus(str, enum.Enum):
+    pending = "pending"
+    accepted = "accepted"
+    rejected = "rejected"
+    cancelled = "cancelled"
+
+
+class NotificationCategory(str, enum.Enum):
+    attendance = "attendance"
+    leave = "leave"
+    assignment = "assignment"
+    exam = "exam"
+    announcement = "announcement"
+    class_invite = "class_invite"
+    timetable = "timetable"
+    system = "system"
+
+
+class AssignmentStatus(str, enum.Enum):
+    pending = "pending"
+    submitted = "submitted"
+    late_submitted = "late_submitted"
+    missed = "missed"
+
+
+class ExamType(str, enum.Enum):
+    midterm = "midterm"
+    final = "final"
+    unit_test = "unit_test"
+    quiz = "quiz"
+    practical = "practical"
+    other = "other"
+
+
+class DayOfWeek(str, enum.Enum):
+    monday = "monday"
+    tuesday = "tuesday"
+    wednesday = "wednesday"
+    thursday = "thursday"
+    friday = "friday"
+    saturday = "saturday"
+    sunday = "sunday"
+

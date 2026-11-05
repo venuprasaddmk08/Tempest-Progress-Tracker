@@ -22,9 +22,9 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from app.core.config import settings
 from app.core.database import Base
 
-# Import all model modules here so their tables are registered in Base.metadata
-# (add imports for each new model file created in later phases)
-# from app.models import user, attendance, ...  # noqa: F401
+# Import all model modules so their tables are registered in Base.metadata.
+# This block must be updated whenever a new model module is added.
+import app.models  # noqa: F401  — triggers all sub-module imports via __init__.py
 
 # ── Alembic config ────────────────────────────────────────────────────────────
 config = context.config

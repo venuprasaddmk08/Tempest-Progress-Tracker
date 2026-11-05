@@ -108,3 +108,4 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
         status_code=500,
         content=_envelope("INTERNAL_SERVER_ERROR", "An unexpected error occurred."),
     )
+
