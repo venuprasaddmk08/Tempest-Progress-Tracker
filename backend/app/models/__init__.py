@@ -31,6 +31,7 @@ from app.models.class_group import (  # noqa: F401
     Invitation,
 )
 from app.models.timetable import (  # noqa: F401
+    ScheduleException,
     TimetableSlot,
     TimetableTransfer,
 )

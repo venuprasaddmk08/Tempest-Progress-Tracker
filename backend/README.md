@@ -198,6 +198,23 @@ Once the server is running:
 | `POST` | `/api/v1/classes/shares/{id}/decline` | Decline class share invitation | Teacher |
 | `DELETE` | `/api/v1/classes/{id}/shares/{id}` | Revoke shared teacher collaborator access | Owner |
 
+### Timetable & Scheduling Endpoints (`/api/v1/timetable`)
+
+| Method | Endpoint | Description | Auth Required |
+|---|---|---|---|
+| `GET` | `/api/v1/timetable/defaults` | List standard 8 teaching periods + lunch interval | No |
+| `GET` | `/api/v1/timetable/conflicts` | Preview schedule conflicts (teacher, student, class) | Teacher |
+| `POST` | `/api/v1/timetable/classes/{id}/slots` | Create recurring weekly slot with conflict checks | Teacher |
+| `GET` | `/api/v1/timetable/classes/{id}/slots` | List weekly slots configured for a class | Any User |
+| `DELETE` | `/api/v1/timetable/classes/{id}/slots/{id}` | Delete a recurring timetable slot | Teacher |
+| `GET` | `/api/v1/timetable/teacher/upcoming` | Dated schedule occurrences for next N days | Teacher |
+| `GET` | `/api/v1/timetable/student/upcoming` | Dated schedule occurrences for enrolled classes | Student |
+| `POST` | `/api/v1/timetable/classes/{id}/exceptions` | Add holiday/cancellation/rescheduled exception | Teacher |
+| `POST` | `/api/v1/timetable/classes/{id}/transfers` | Request timetable/class ownership transfer | Teacher |
+| `GET` | `/api/v1/timetable/transfers/pending` | List pending transfer requests received | Teacher |
+| `POST` | `/api/v1/timetable/transfers/{id}/accept` | Accept transfer (atomically updates class owner) | Teacher |
+| `POST` | `/api/v1/timetable/transfers/{id}/reject` | Reject transfer request | Teacher |
+
 ---
 
 ## Migration commands

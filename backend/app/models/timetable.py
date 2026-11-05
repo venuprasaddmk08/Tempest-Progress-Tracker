@@ -87,8 +87,8 @@ class TimetableSlot(Base):
 
 class TimetableTransfer(Base):
     """
-    A request by an owning teacher to transfer a class group's timetable
-    ownership to another teacher. The receiving teacher must accept.
+    A request by a teacher to transfer a class group's timetable slot or ownership
+    to another teacher. The receiving teacher must accept.
     """
 
     __tablename__ = "timetable_transfers"
@@ -96,6 +96,11 @@ class TimetableTransfer(Base):
     class_group_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("class_groups.id", ondelete="CASCADE"),
         nullable=False, index=True
+    )
+    timetable_slot_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("timetable_slots.id", ondelete="SET NULL"),
+        nullable=True, index=True,
+        comment="Specific slot being transferred, or NULL for entire class schedule"
     )
     from_teacher_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("teacher_profiles.id", ondelete="CASCADE"),
@@ -110,12 +115,48 @@ class TimetableTransfer(Base):
     )
     message: Mapped[str | None] = mapped_column(Text, nullable=True)
     decided_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    expires_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
     class_group: Mapped["ClassGroup"] = relationship(back_populates="transfer_requests")
+    timetable_slot: Mapped["TimetableSlot | None"] = relationship()
     from_teacher: Mapped["TeacherProfile"] = relationship(foreign_keys=[from_teacher_id])
     to_teacher: Mapped["TeacherProfile"] = relationship(foreign_keys=[to_teacher_id])
 
     __table_args__ = (
         Index("ix_transfer_class_status", "class_group_id", "status"),
+    )
+
+
+class ScheduleException(Base):
+    """
+    Exceptions to recurring weekly schedules:
+    - Holidays
+    - Cancelled sessions
+    - Rescheduled one-off sessions
+    """
+
+    __tablename__ = "schedule_exceptions"
+
+    class_group_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("class_groups.id", ondelete="CASCADE"),
+        nullable=False, index=True
+    )
+    timetable_slot_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("timetable_slots.id", ondelete="SET NULL"),
+        nullable=True, index=True
+    )
+    exception_date: Mapped[str] = mapped_column(
+        String(10), nullable=False, index=True, comment="YYYY-MM-DD"
+    )
+    is_cancelled: Mapped[bool] = mapped_column(default=True, nullable=False)
+    rescheduled_start_time: Mapped[str | None] = mapped_column(String(5), nullable=True, comment="HH:MM")
+    rescheduled_end_time: Mapped[str | None] = mapped_column(String(5), nullable=True, comment="HH:MM")
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    class_group: Mapped["ClassGroup"] = relationship()
+    timetable_slot: Mapped["TimetableSlot | None"] = relationship()
+
+    __table_args__ = (
+        Index("ix_schedule_exception_date", "class_group_id", "exception_date"),
     )
 

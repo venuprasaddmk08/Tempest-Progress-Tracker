@@ -128,3 +128,4 @@ class ConnectedTeacherItem(BaseModel):
     teacher_name: str
     department: Optional[str] = None
     classes_taught: List[str]
+
