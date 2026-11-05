@@ -159,6 +159,24 @@ Once the server is running:
 - **ReDoc**: http://localhost:8000/api/v1/redoc
 - **OpenAPI JSON**: http://localhost:8000/api/v1/openapi.json
 
+### Authentication & Account Endpoints (`/api/v1/auth`)
+
+| Method | Endpoint | Description | Auth Required |
+|---|---|---|---|
+| `POST` | `/api/v1/auth/register/student` | Register student account, auto-generate `S######` ID | No |
+| `POST` | `/api/v1/auth/register/teacher` | Register teacher account, auto-generate `T######` ID | No |
+| `POST` | `/api/v1/auth/login` | Login with email or public ID + role check | No |
+| `POST` | `/api/v1/auth/refresh` | Rotate opaque refresh token, issue new token pair | No |
+| `POST` | `/api/v1/auth/logout` | Revoke active refresh session | Yes (Bearer) |
+| `POST` | `/api/v1/auth/forgot-password` | Issue cryptographically secure 6-digit OTP | No |
+| `POST` | `/api/v1/auth/verify-otp` | Verify 6-digit OTP, issue single-use reset grant | No |
+| `POST` | `/api/v1/auth/reset-password` | Reset password using verified grant, revoke sessions | No |
+| `POST` | `/api/v1/auth/change-password` | Change password with current password verification | Yes (Bearer) |
+| `GET` | `/api/v1/auth/me` | Fetch active user profile (Student or Teacher) | Yes (Bearer) |
+| `PATCH` | `/api/v1/auth/me/student` | Update student profile fields | Student |
+| `PATCH` | `/api/v1/auth/me/teacher` | Update teacher profile fields | Teacher |
+| `DELETE` | `/api/v1/auth/me` | Permanently delete account and linked profile data | Yes (Bearer) |
+
 ---
 
 ## Migration commands
