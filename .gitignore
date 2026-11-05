@@ -1,0 +1,61 @@
+# ── Python ────────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# ── Virtual environments ──────────────────────────────────────────────────────
+.venv/
+venv/
+env/
+ENV/
+
+# ── Environment & secrets ─────────────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+
+# ── Databases (local dev / test) ──────────────────────────────────────────────
+*.db
+*.sqlite
+*.sqlite3
+
+# ── Test artefacts ────────────────────────────────────────────────────────────
+.pytest_cache/
+.coverage
+htmlcov/
+coverage.xml
+*.cover
+
+# ── Linting / formatting caches ───────────────────────────────────────────────
+.ruff_cache/
+.mypy_cache/
+.pytype/
+
+# ── IDE ───────────────────────────────────────────────────────────────────────
+.idea/
+.vscode/
+*.iml
+*.swp
+*.swo
+*~
+
+# ── OS artefacts ─────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── Alembic generated ─────────────────────────────────────────────────────────
+# (keep alembic.ini and migrations/ committed; exclude auto-generated offline SQL)
+offline_migrations/
+
+# ── Zip / archive ─────────────────────────────────────────────────────────────
+*.zip
+*.tar.gz
+*.tar.bz2

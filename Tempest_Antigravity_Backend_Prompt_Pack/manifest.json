@@ -1,0 +1,57 @@
+{
+  "project": "Tempest Progress Tracker",
+  "repository": "https://github.com/venuprasaddmk08/Tempest-Progress-Tracker",
+  "scope": "backend only",
+  "prompt_count": 12,
+  "line_count_requirement": "100-110 lines per prompt",
+  "prompts": [
+    {
+      "file": "01-01-repository-audit-foundation.md",
+      "lines": 105
+    },
+    {
+      "file": "02-02-database-domain-models.md",
+      "lines": 105
+    },
+    {
+      "file": "03-03-authentication-accounts.md",
+      "lines": 108
+    },
+    {
+      "file": "04-04-classes-invitations-sharing.md",
+      "lines": 106
+    },
+    {
+      "file": "05-05-timetable-scheduling-transfers.md",
+      "lines": 105
+    },
+    {
+      "file": "06-06-attendance-engine-calendar-appeals.md",
+      "lines": 106
+    },
+    {
+      "file": "07-07-leave-request-workflow.md",
+      "lines": 105
+    },
+    {
+      "file": "08-08-exams-marks-assignments.md",
+      "lines": 105
+    },
+    {
+      "file": "09-09-productivity-announcements-timers.md",
+      "lines": 105
+    },
+    {
+      "file": "10-10-notifications-reminders-jobs.md",
+      "lines": 105
+    },
+    {
+      "file": "11-11-analytics-calculators-dashboard-api.md",
+      "lines": 106
+    },
+    {
+      "file": "12-12-security-qa-docs-deployment-github.md",
+      "lines": 109
+    }
+  ]
+}
