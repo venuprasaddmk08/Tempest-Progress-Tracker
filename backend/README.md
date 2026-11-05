@@ -311,3 +311,16 @@ erDiagram
 
 The source document lists 8 teaching periods and a lunch interval. Even though a "board divided into 10 hours" is also mentioned, the prompts preserve only the **explicitly listed** period times. No additional periods are invented.
 
+---
+
+## Attendance Engine & Analytics — documented interpretation
+
+1. **Eligible Conducted Denominator**: Only sessions that actually took place form the attendance denominator. Cancelled occurrences and future periods are excluded.
+2. **Leave Policy**: Approved leave (`excused`) is preserved in raw counts and not silently counted as present. The denominator is based on conducted sessions.
+3. **Weighted Aggregate Percentage**: Overall attendance percentage is calculated as a weighted aggregate across all subjects (`total_attended / total_conducted * 100`), rather than a simple arithmetic mean of subject percentages.
+4. **80% Threshold Warnings**: Any subject falling below 80% triggers an alert returning the shortage of classes required to regain compliance (`ceil(0.80 * conducted) - attended`).
+5. **Consecutive Streak**: Streak days represent consecutive calendar class dates with zero unexcused absences, counting backward from the most recent class date.
+6. **Absence Notices**: Marking a student absent creates an end-of-day notice expiring at `23:59:59Z`, alongside an in-app notification.
+7. **Traceable Appeals & Audited Corrections**: Students can appeal unexcused absences. Upon teacher approval (upheld), attendance is corrected to present via `attendance_correction_audits`, and active notices are deactivated.
+
+

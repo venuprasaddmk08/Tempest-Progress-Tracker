@@ -301,3 +301,4 @@ async def test_timetable_transfer_workflow(client: AsyncClient):
     # 4. Verified: Class owner is now target teacher
     classes = await client.get("/api/v1/classes", headers=t_to["headers"])
     assert any(c["id"] == class_id and c["is_owner"] is True for c in classes.json())
+

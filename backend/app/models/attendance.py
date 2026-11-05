@@ -110,9 +110,6 @@ class AttendanceRecord(Base):
         nullable=True
     )
     # Reference to the upheld appeal that last changed this state.
-    # Stored as a plain string (no FK) to break the circular dependency
-    # between attendance_records ↔ attendance_appeals.
-    # Application layer must validate this references a real appeal.
     resolved_by_appeal_id: Mapped[str | None] = mapped_column(
         String(36), nullable=True,
         comment="UUID of the AttendanceAppeal that last changed this state; no FK to avoid cycle"
@@ -124,6 +121,9 @@ class AttendanceRecord(Base):
     appeals: Mapped[list["AttendanceAppeal"]] = relationship(
         back_populates="attendance_record",
         foreign_keys="AttendanceAppeal.attendance_record_id",
+    )
+    audit_history: Mapped[list["AttendanceCorrectionAudit"]] = relationship(
+        back_populates="attendance_record", cascade="all, delete-orphan"
     )
 
     __table_args__ = (
@@ -137,6 +137,64 @@ class AttendanceRecord(Base):
             f"<AttendanceRecord session={self.session_id} "
             f"student={self.student_id} state={self.state}>"
         )
+
+
+class AttendanceCorrectionAudit(Base):
+    """
+    Audit trail for changes and corrections made to an AttendanceRecord.
+    Tracks previous state, new state, modifying teacher/actor, timestamp, and justification.
+    """
+
+    __tablename__ = "attendance_correction_audits"
+
+    attendance_record_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("attendance_records.id", ondelete="CASCADE"),
+        nullable=False, index=True
+    )
+    actor_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True
+    )
+    from_state: Mapped[str] = mapped_column(String(16), nullable=False)
+    to_state: Mapped[str] = mapped_column(String(16), nullable=False)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    attendance_record: Mapped["AttendanceRecord"] = relationship(back_populates="audit_history")
+    actor: Mapped["User | None"] = relationship()
+
+
+class AbsenceNotice(Base):
+    """
+    A student absence notice created when an attendance record is marked absent.
+    Maintained visible to the end of the local day using an explicit expiry timestamp.
+    """
+
+    __tablename__ = "absence_notices"
+
+    student_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("student_profiles.id", ondelete="CASCADE"),
+        nullable=False, index=True
+    )
+    attendance_record_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("attendance_records.id", ondelete="CASCADE"),
+        nullable=False, index=True
+    )
+    notice_date: Mapped[str] = mapped_column(
+        String(10), nullable=False, index=True, comment="YYYY-MM-DD"
+    )
+    subject: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    period_number: Mapped[int | None] = mapped_column(nullable=True)
+    expires_at: Mapped[str] = mapped_column(
+        String(32), nullable=False, index=True, comment="Expiry ISO timestamp (end of local day)"
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+    student: Mapped["StudentProfile"] = relationship()
+    attendance_record: Mapped["AttendanceRecord"] = relationship()
+
+    __table_args__ = (
+        Index("ix_absence_notice_student_active", "student_id", "is_active"),
+    )
 
 
 class AttendanceAppeal(Base):

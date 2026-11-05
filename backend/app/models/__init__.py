@@ -36,7 +36,9 @@ from app.models.timetable import (  # noqa: F401
     TimetableTransfer,
 )
 from app.models.attendance import (  # noqa: F401
+    AbsenceNotice,
     AttendanceAppeal,
+    AttendanceCorrectionAudit,
     AttendanceRecord,
     AttendanceSession,
     LeaveAuditEntry,
