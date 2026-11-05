@@ -177,6 +177,27 @@ Once the server is running:
 | `PATCH` | `/api/v1/auth/me/teacher` | Update teacher profile fields | Teacher |
 | `DELETE` | `/api/v1/auth/me` | Permanently delete account and linked profile data | Yes (Bearer) |
 
+### Classes, Rosters & Sharing Endpoints (`/api/v1/classes`)
+
+| Method | Endpoint | Description | Auth Required |
+|---|---|---|---|
+| `POST` | `/api/v1/classes` | Create a new class group with section & subject | Teacher |
+| `GET` | `/api/v1/classes` | List teacher's owned & shared classes | Teacher |
+| `PATCH` | `/api/v1/classes/{id}` | Update class metadata (label, section, subject) | Owner/Full Access Teacher |
+| `POST` | `/api/v1/classes/{id}/invitations` | Invite student by Public ID (`S######`) or Email | Teacher |
+| `GET` | `/api/v1/classes/invitations/me` | List student's pending class invitations | Student |
+| `POST` | `/api/v1/classes/invitations/{id}/accept` | Accept invitation & assign next roll number | Student |
+| `POST` | `/api/v1/classes/invitations/{id}/decline` | Decline class invitation | Student |
+| `GET` | `/api/v1/classes/{id}/roster` | Paginated search of class roster (sorted by roll) | Teacher |
+| `DELETE` | `/api/v1/classes/{id}/roster/{student_id}` | Remove student from class (soft remove) | Teacher |
+| `POST` | `/api/v1/classes/{id}/leave` | Voluntarily leave class (history preserved) | Student |
+| `GET` | `/api/v1/classes/student/my-classes` | List student's enrolled classes & teachers | Student |
+| `POST` | `/api/v1/classes/{id}/shares` | Invite another teacher to collaborate | Owner |
+| `GET` | `/api/v1/classes/shares/pending` | List pending class share invitations | Teacher |
+| `POST` | `/api/v1/classes/shares/{id}/accept` | Accept class share invitation | Teacher |
+| `POST` | `/api/v1/classes/shares/{id}/decline` | Decline class share invitation | Teacher |
+| `DELETE` | `/api/v1/classes/{id}/shares/{id}` | Revoke shared teacher collaborator access | Owner |
+
 ---
 
 ## Migration commands

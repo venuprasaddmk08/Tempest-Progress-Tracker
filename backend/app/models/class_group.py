@@ -23,7 +23,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
-from app.models.enums import InvitationStatus, TransferStatus
+from app.models.enums import InvitationStatus, MembershipStatus, SharePermission, ShareStatus, TransferStatus
 
 
 class ClassGroup(Base):
@@ -82,8 +82,9 @@ class ClassGroup(Base):
 
 class ClassMembership(Base):
     """
-    A student's accepted membership in a class group.
-    Roll number is unique within a class (preserves order as new students join).
+    A student's membership in a class group.
+    Roll number is assigned sequentially when first joined and preserved permanently.
+    Status can be 'active', 'left', or 'removed'.
     """
 
     __tablename__ = "class_memberships"
@@ -97,21 +98,26 @@ class ClassMembership(Base):
         nullable=False, index=True
     )
     roll_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[MembershipStatus] = mapped_column(
+        String(16), default=MembershipStatus.active, nullable=False, index=True
+    )
     is_active: Mapped[bool] = mapped_column(default=True, nullable=False)
+    left_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
     class_group: Mapped["ClassGroup"] = relationship(back_populates="memberships")
     student: Mapped["StudentProfile"] = relationship(back_populates="class_memberships")
 
     __table_args__ = (
-        # A student can only be a member of a class once
+        # A student can only have one membership record per class
         UniqueConstraint("class_group_id", "student_id", name="uq_membership_class_student"),
         # Roll numbers must be unique within a class
         UniqueConstraint("class_group_id", "roll_number", name="uq_membership_class_roll"),
         Index("ix_membership_class_student", "class_group_id", "student_id"),
+        Index("ix_membership_class_status", "class_group_id", "status"),
     )
 
     def __repr__(self) -> str:
-        return f"<ClassMembership class={self.class_group_id} student={self.student_id} roll={self.roll_number}>"
+        return f"<ClassMembership class={self.class_group_id} student={self.student_id} roll={self.roll_number} status={self.status}>"
 
 
 class Invitation(Base):
@@ -161,8 +167,8 @@ class Invitation(Base):
 class ClassShare(Base):
     """
     Grants a second teacher shared access to a ClassGroup.
-    The original owner retains full control; shared teachers can mark
-    attendance and view class data but cannot delete the class or remove students.
+    The owner invites another teacher with specific permissions.
+    The recipient must accept before shared access becomes active.
     """
 
     __tablename__ = "class_shares"
@@ -175,11 +181,23 @@ class ClassShare(Base):
         String(36), ForeignKey("teacher_profiles.id", ondelete="CASCADE"),
         nullable=False, index=True
     )
+    permission: Mapped[SharePermission] = mapped_column(
+        String(32), default=SharePermission.mark_attendance, nullable=False
+    )
+    status: Mapped[ShareStatus] = mapped_column(
+        String(16), default=ShareStatus.pending, nullable=False, index=True
+    )
+    subject_offering: Mapped[str | None] = mapped_column(
+        String(200), nullable=True,
+        comment="Optional distinct subject offering attached by shared teacher"
+    )
+    responded_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
     class_group: Mapped["ClassGroup"] = relationship(back_populates="shared_access")
     shared_with: Mapped["TeacherProfile"] = relationship(back_populates="shared_access")
 
     __table_args__ = (
         UniqueConstraint("class_group_id", "shared_with_id", name="uq_share_class_teacher"),
+        Index("ix_share_class_status", "class_group_id", "status"),
     )
 

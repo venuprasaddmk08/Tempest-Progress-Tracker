@@ -247,3 +247,4 @@ async def delete_account(
     service = AuthService(db)
     await service.delete_account(user, req)
     return {"message": "Account successfully deleted."}
+

@@ -198,3 +198,4 @@ class UpdateTeacherProfileRequest(BaseModel):
 
 class DeleteAccountRequest(BaseModel):
     password: str = Field(..., description="Confirmation challenge: current account password")
+

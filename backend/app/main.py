@@ -34,7 +34,7 @@ from app.core.errors import (
     validation_exception_handler,
 )
 from app.core.logging import configure_logging, new_request_id, request_id_var
-from app.routers import auth, health
+from app.routers import auth, class_group, health
 
 log = logging.getLogger("tempest.main")
 
@@ -125,6 +125,7 @@ def create_app() -> FastAPI:
     # ── Routers ───────────────────────────────────────────────────────────────
     app.include_router(health.router, prefix=settings.API_V1_PREFIX)
     app.include_router(auth.router, prefix=settings.API_V1_PREFIX)
+    app.include_router(class_group.router, prefix=settings.API_V1_PREFIX)
 
     return app
 

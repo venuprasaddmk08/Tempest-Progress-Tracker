@@ -80,3 +80,4 @@ async def send_otp_email(to_email: str, otp: str, purpose: str = "Password Reset
         f"— Tempest Progress Tracker Team"
     )
     return await send_email(to_email=to_email, subject=subject, body_text=body)
+

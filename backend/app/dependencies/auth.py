@@ -74,3 +74,4 @@ async def require_teacher(user: User = Depends(get_current_user)) -> User:
             detail="Teacher privileges required.",
         )
     return user
+

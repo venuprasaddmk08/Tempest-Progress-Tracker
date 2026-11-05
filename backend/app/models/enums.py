@@ -39,7 +39,23 @@ class InvitationStatus(str, enum.Enum):
     pending = "pending"
     accepted = "accepted"
     declined = "declined"
+    cancelled = "cancelled"
     expired = "expired"
+
+
+class ShareStatus(str, enum.Enum):
+    pending = "pending"
+    accepted = "accepted"
+    declined = "declined"
+    revoked = "revoked"
+
+
+class SharePermission(str, enum.Enum):
+    view = "view"
+    mark_attendance = "mark_attendance"
+    manage_roster = "manage_roster"
+    manage_schedule = "manage_schedule"
+    full_access = "full_access"
 
 
 class TransferStatus(str, enum.Enum):
@@ -74,6 +90,12 @@ class ExamType(str, enum.Enum):
     quiz = "quiz"
     practical = "practical"
     other = "other"
+
+
+class MembershipStatus(str, enum.Enum):
+    active = "active"
+    left = "left"
+    removed = "removed"
 
 
 class DayOfWeek(str, enum.Enum):

@@ -101,3 +101,4 @@ def verify_otp_hash(otp: str, hashed: str, salt: str = "") -> bool:
     """Safely verify OTP against stored hash using constant-time comparison."""
     expected = hash_otp(otp, salt)
     return hmac.compare_digest(expected, hashed)
+
