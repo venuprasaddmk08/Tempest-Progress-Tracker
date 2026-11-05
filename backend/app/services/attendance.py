@@ -60,10 +60,14 @@ log = logging.getLogger("tempest.attendance")
 def get_user_display_name(user: Optional[User]) -> str:
     if not user:
         return "System"
-    if getattr(user, "teacher_profile", None):
-        return user.teacher_profile.full_name
-    if getattr(user, "student_profile", None):
-        return user.student_profile.full_name
+    # Access only already-loaded relationships to avoid triggering lazy loads
+    # on detached / expired ORM objects across session boundaries.
+    teacher_profile = user.__dict__.get("teacher_profile")
+    if teacher_profile is not None:
+        return teacher_profile.full_name
+    student_profile = user.__dict__.get("student_profile")
+    if student_profile is not None:
+        return student_profile.full_name
     return user.email
 
 

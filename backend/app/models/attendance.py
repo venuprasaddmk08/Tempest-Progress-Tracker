@@ -265,18 +265,25 @@ class LeaveRequest(Base):
         String(36), ForeignKey("attendance_sessions.id", ondelete="SET NULL"),
         nullable=True
     )
-    leave_date: Mapped[str] = mapped_column(
+    start_date: Mapped[str] = mapped_column(
         String(10), nullable=False, index=True, comment="YYYY-MM-DD"
+    )
+    end_date: Mapped[str] = mapped_column(
+        String(10), nullable=False, index=True, comment="YYYY-MM-DD"
+    )
+    leave_date: Mapped[str | None] = mapped_column(
+        String(10), nullable=True, index=True, comment="Legacy/single-day YYYY-MM-DD"
     )
     reason: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[LeaveStatus] = mapped_column(
-        String(16), default=LeaveStatus.pending, nullable=False, index=True
+        String(32), default=LeaveStatus.pending, nullable=False, index=True
     )
     decided_by_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("teacher_profiles.id", ondelete="SET NULL"),
         nullable=True
     )
     decided_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    decision_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     expires_at: Mapped[str] = mapped_column(
         String(32), nullable=False, index=True,
         comment="created_at + 24 hours; expiry enforced by background job"
@@ -287,7 +294,7 @@ class LeaveRequest(Base):
     )
     review_window_ends_at: Mapped[str | None] = mapped_column(
         String(32), nullable=True,
-        comment="decided_at + 2 hours; decision revisable until this time"
+        comment="teacher_response_deadline + 2 hours; 2h review window before permanent auto-rejection"
     )
 
     student: Mapped["StudentProfile"] = relationship(back_populates="leave_requests")
@@ -327,10 +334,11 @@ class LeaveAuditEntry(Base):
         String(36), ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True
     )
-    from_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
-    to_status: Mapped[str] = mapped_column(String(16), nullable=False)
+    from_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    to_status: Mapped[str] = mapped_column(String(32), nullable=False)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     leave_request: Mapped["LeaveRequest | None"] = relationship(
         back_populates="audit_entries"
     )
+    actor: Mapped["User | None"] = relationship()

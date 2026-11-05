@@ -323,4 +323,21 @@ The source document lists 8 teaching periods and a lunch interval. Even though a
 6. **Absence Notices**: Marking a student absent creates an end-of-day notice expiring at `23:59:59Z`, alongside an in-app notification.
 7. **Traceable Appeals & Audited Corrections**: Students can appeal unexcused absences. Upon teacher approval (upheld), attendance is corrected to present via `attendance_correction_audits`, and active notices are deactivated.
 
+---
+
+## Leave Request Workflow & Lifecycle — documented interpretation
+
+1. **Submission & Date Validation**: Students can submit leave requests only for classes in which they hold an active membership. Requests must satisfy `end_date >= start_date` and cannot overlap with any pending, approved, or under-review leave requests.
+2. **Authoritative Expiry Timestamps**:
+   - **Teacher Response Deadline (10 hours)**: Teacher must decide within 10 hours of submission.
+   - **Review Window (2 hours)**: If the 10-hour deadline passes without decision, the status transitions to `auto_rejected_review`. During this 2-hour grace period, the teacher retains the ability to approve the request.
+   - **Permanent Auto-Rejection (12 hours)**: Once the review window lapses, the request permanently transitions to `rejected` and can no longer be approved.
+   - **Maximum Request Expiry (24 hours)**: Active undecided requests expire after 24 hours.
+3. **Cancellation**: Students may cancel their own pending requests prior to the teacher deadline or review finalization.
+4. **Teacher Decisions & Mandatory Justifications**: Teachers can approve or reject requests for classes they own or have shared management access to. Any rejection strictly requires a non-empty `decision_reason`.
+5. **Teacher Board View**: Cross-class leave board allowing filtering by status (`pending`, `awaiting_review`, `approved`, `rejected`, `all`) and date bounds.
+6. **Idempotent Sweep Background Worker**: A dedicated sweep worker reconciles request states according to persisted ISO UTC deadlines and appends immutable audit records.
+7. **Post-Leave Attendance Inspection**: Inspects attendance records following approved leaves; flags an alert and dispatches in-app notifications if a student is marked unexcused absent on sessions conducted after their leave ended.
+
+
 

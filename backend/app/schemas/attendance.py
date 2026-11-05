@@ -214,3 +214,4 @@ class AppealResponse(BaseModel):
     reviewer_note: Optional[str] = None
     decided_at: Optional[str] = None
     created_at: str
+

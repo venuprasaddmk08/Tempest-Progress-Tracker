@@ -363,10 +363,13 @@ async def test_leave_audit_preserved_on_leave_request_delete(db_session: AsyncSe
         student_id=s.id,
         class_group_id=cg.id,
         leave_date="2026-02-01",
+        start_date="2026-02-01",
+        end_date="2026-02-01",
         reason="Medical appointment",
         status=LeaveStatus.pending,
         expires_at=(now + timedelta(hours=24)).isoformat(),
         teacher_response_deadline=(now + timedelta(hours=10)).isoformat(),
+        review_window_ends_at=(now + timedelta(hours=12)).isoformat(),
     )
     db_session.add(lr)
     await db_session.flush()

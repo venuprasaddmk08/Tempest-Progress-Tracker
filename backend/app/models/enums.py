@@ -26,7 +26,9 @@ class LeaveStatus(str, enum.Enum):
     pending = "pending"
     approved = "approved"
     rejected = "rejected"
-    expired = "expired"     # 24-hour lifecycle elapsed without decision
+    auto_rejected_review = "auto_rejected_review"  # 10h expired without action; in 2h review window
+    expired = "expired"                           # 24h lifecycle elapsed without decision
+    cancelled = "cancelled"                       # cancelled by student while pending
 
 
 class AppealStatus(str, enum.Enum):
