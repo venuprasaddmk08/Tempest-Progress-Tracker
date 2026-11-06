@@ -200,13 +200,18 @@ function renderInitialShell() {
           <button type="button" class="dash-timer-preset-btn" data-mins="30">30 min</button>
           <button type="button" class="dash-timer-preset-btn" data-mins="45">45 min</button>
           <button type="button" class="dash-timer-preset-btn" data-mins="60">60 min</button>
+          <button type="button" class="dash-timer-preset-btn" data-mins="90">90 min</button>
+          <button type="button" class="dash-timer-preset-btn" data-mins="120">2 hrs</button>
         </div>
 
         <!-- Custom minute input & Task Name -->
         <div class="dash-timer-custom-wrap">
           <span style="font-size:12px; color:var(--ink-soft);">Custom Minutes:</span>
-          <input type="number" id="modal-timer-custom-mins" min="1" max="180" value="25" class="dash-timer-custom-input" />
+          <input type="number" id="modal-timer-custom-mins" min="1" max="480" value="25" class="dash-timer-custom-input" />
           <button type="button" id="modal-timer-set-btn" class="dash-action-btn" style="padding:6px 12px; font-size:11px;">Set</button>
+        </div>
+        <div style="font-size:11px; color:var(--ink-soft); text-align:center; margin-top:2px;">
+          1–480 min · Timer shows HH:MM:SS when ≥ 1 hour
         </div>
 
         <input type="text" id="modal-timer-task" placeholder="What are you studying right now?" class="dash-timer-task-input" />
@@ -649,7 +654,8 @@ function bindOverviewEvents() {
       if (!text) return;
       addGoalBtn.disabled = true;
       try {
-        const newG = await api.createGoal(activeToken, { title: text });
+        const todayStr = new Date().toISOString().split('T')[0];
+        const newG = await api.createGoal(activeToken, { title: text, goal_date: todayStr });
         dailyGoals.push(newG);
         goalInp.value = '';
         renderCurrentSpread();
@@ -1156,8 +1162,11 @@ function renderProductivitySpread(leftEl, rightEl) {
         <!-- Custom minute selector -->
         <div class="dash-timer-custom-wrap">
           <span style="font-size:12px; color:var(--ink-soft);">Custom Minutes:</span>
-          <input type="number" id="station-timer-custom-mins" min="1" max="180" value="${timerTargetDurationMinutes}" class="dash-timer-custom-input" />
+          <input type="number" id="station-timer-custom-mins" min="1" max="480" value="${timerTargetDurationMinutes}" class="dash-timer-custom-input" />
           <button type="button" id="station-timer-set-btn" class="dash-action-btn" style="padding:6px 12px; font-size:11px;">Set</button>
+        </div>
+        <div style="font-size:11px; color:var(--ink-soft); text-align:center; margin-top:2px;">
+          1–480 min · Timer shows HH:MM:SS when ≥ 1 hour
         </div>
 
         <input type="text" id="station-timer-task" value="${escapeHtml(timerSubject)}" placeholder="What are you studying right now?" class="dash-timer-task-input" />
@@ -1191,7 +1200,8 @@ function bindProductivityEvents() {
       if (!text) return;
       addBtn.disabled = true;
       try {
-        const newG = await api.createGoal(activeToken, { title: text });
+        const todayStr = new Date().toISOString().split('T')[0];
+        const newG = await api.createGoal(activeToken, { title: text, goal_date: todayStr });
         dailyGoals.push(newG);
         inp.value = '';
         renderCurrentSpread();
@@ -1267,8 +1277,13 @@ function bindProductivityEvents() {
   const customInp = document.getElementById('station-timer-custom-mins');
   if (setBtn && customInp) {
     setBtn.addEventListener('click', () => {
-      const mins = Math.max(1, Math.min(180, parseInt(customInp.value, 10) || 25));
+      const mins = Math.max(1, Math.min(480, parseInt(customInp.value, 10) || 25));
+      customInp.value = mins;
       setTimerDuration(mins);
+    });
+    // Also trigger on Enter key
+    customInp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') setBtn.click();
     });
   }
 
@@ -1625,13 +1640,17 @@ function setupTimerModal() {
 
   if (setBtn && customInp) {
     setBtn.addEventListener('click', () => {
-      const mins = Math.max(1, Math.min(180, parseInt(customInp.value, 10) || 25));
+      const mins = Math.max(1, Math.min(480, parseInt(customInp.value, 10) || 25));
+      customInp.value = mins;
       if (presets) {
         presets.querySelectorAll('.dash-timer-preset-btn').forEach((b) => {
           b.classList.toggle('is-active', parseInt(b.dataset.mins, 10) === mins);
         });
       }
       setTimerDuration(mins);
+    });
+    customInp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') setBtn.click();
     });
   }
 
@@ -1725,8 +1744,12 @@ function updateAllTimerDisplays() {
 }
 
 function formatTimerSeconds(totalSecs) {
-  const m = Math.floor(totalSecs / 60);
+  const h = Math.floor(totalSecs / 3600);
+  const m = Math.floor((totalSecs % 3600) / 60);
   const s = totalSecs % 60;
+  if (h > 0) {
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 

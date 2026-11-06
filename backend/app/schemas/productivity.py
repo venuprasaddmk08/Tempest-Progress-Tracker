@@ -6,8 +6,9 @@ focus timer sessions, preferences, announcements, and dashboard summaries.
 """
 from __future__ import annotations
 
+from datetime import date as _date
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 # ── Personal To-Do Schemas ───────────────────────────────────────────────────
@@ -51,7 +52,7 @@ class TodoResponse(BaseModel):
 # ── Daily Goal Schemas ───────────────────────────────────────────────────────
 
 class DailyGoalCreateRequest(BaseModel):
-    goal_date: str = Field(..., description="YYYY-MM-DD")
+    goal_date: Optional[str] = Field(None, description="YYYY-MM-DD — defaults to today if omitted")
     title: str = Field(..., min_length=1, max_length=400)
     description: Optional[str] = None
 
@@ -62,6 +63,12 @@ class DailyGoalCreateRequest(BaseModel):
         if not s:
             raise ValueError("Goal title cannot be empty.")
         return s
+
+    @model_validator(mode="after")
+    def set_default_date(self) -> "DailyGoalCreateRequest":
+        if not self.goal_date:
+            self.goal_date = _date.today().isoformat()
+        return self
 
 
 class DailyGoalUpdateRequest(BaseModel):
