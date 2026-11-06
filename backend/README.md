@@ -246,6 +246,31 @@ Every error response returns a structured contract containing a unique request U
 - **Critical Event Protection**: Optional notification preferences (`remind_exams`, `remind_assignments`, `remind_goals`, `remind_classes`) allow muting reminders, but critical workflow events (leave decisions, security alerts, attendance warnings) are non-mutable.
 - **Retry & Dead-Letter**: Maximum 3 delivery retries; failing messages are routed to `dead_letter` for operator inspection.
 
+### Phase 11 — Analytics, Shortage Calculator & Role-Specific Dashboards
+- **Attendance Shortage & Scenario Calculator** (`POST /api/v1/analytics/attendance/calculator` and `/api/v1/attendance/calculator`):
+  - **Projected Attendance Percentage**: `(P + A) / (C + F) * 100`, where $P$ is current attended, $A$ is planned future attended, $C$ is current conducted, and $F$ is planned future classes.
+  - **Constraint Validation**: Enforces $0 \le A \le F$ and $P \le C$.
+  - **Minimum Consecutive Classes to Reach 80%**:
+    $$\frac{P + x}{C + x} \ge 0.80 \iff 5(P + x) \ge 4(C + x) \iff x \ge 4C - 5P$$
+    If $C = 0$ or $4C - 5P \le 0$, minimum consecutive needed is $0$ (already compliant).
+    Otherwise, minimum consecutive classes is $\max(0, 4C - 5P)$.
+  - **Feasibility Under Scenario Limit**: Flags `is_achievable_within_future_limit = (x <= F)`. If $x > F$, mathematically impossible to reach 80% within the specified future class count.
+  - **Explainability**: Full calculation assumptions and inputs are echoed in the response contract.
+- **Student Dashboard** (`GET /api/v1/dashboard/student`):
+  - Current date context and explicit `no-class-membership` state (`has_class_membership: False`, `membership_status: "no_classes"`).
+  - Consolidated overall and subject-wise attendance percentages, raw counts, and persistent below-80% warnings.
+  - Attendance streak, monthly calendar activity summary, next-7-days agenda, upcoming exams, pending assignments, announcements, unread notifications count, and daily goal completion.
+- **Teacher Dashboard** (`GET /api/v1/dashboard/teacher`):
+  - Next-7-days agenda, pending leave requests count, assignments pending grading, and pending todos.
+  - Class-by-class performance cards including class attendance averages, lists of students below 80% threshold (with public ID, name, roll number, and shortage), and recent attendance trends.
+- **Class Performance Analytics** (`GET /api/v1/analytics/classes/{class_id}`):
+  - Accessible only to authorized teachers (class owner or co-teacher with accepted share).
+  - Optional `start_date` and `end_date` filters on session dates.
+  - Aggregated attendance metrics, below-threshold student roster, and chronological trend series.
+- **Individual Student Overview** (`GET /api/v1/analytics/students/{student_id}`):
+  - Restricted to teachers who actively teach the student in at least one owned or shared class.
+  - Aggregates enrolled classes, attendance breakdown, warnings, streak, full exam marks history, and assignment submission statistics.
+
 ---
 
 ## 8. Background Jobs & Operational Runbook
@@ -293,7 +318,7 @@ alembic upgrade head
 
 ## 10. Automated Test Suite & CI
 
-The test suite contains **97 automated tests** covering unit behavior, database constraints, business rules, and end-to-end integration flows.
+The test suite contains **103 automated tests** covering unit behavior, database constraints, business rules, and end-to-end integration flows.
 
 ```bash
 # Run full test suite with verbose output

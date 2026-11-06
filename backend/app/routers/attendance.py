@@ -130,6 +130,22 @@ async def get_record_audit_history(
 
 # ── Attendance Summary, Aggregation & 80% Threshold Warnings ─────────────────
 
+@router.post("/calculator", status_code=status.HTTP_200_OK)
+async def calculate_attendance_calculator_shortcut(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    *,
+    req: dict,
+):
+    """Alias for /api/v1/analytics/attendance/calculator."""
+    from app.schemas.analytics import AttendanceCalculatorRequest
+    from app.services.analytics import AnalyticsService
+
+    calc_req = AttendanceCalculatorRequest(**req)
+    service = AnalyticsService(db)
+    return await service.calculate_attendance_shortage(user.student_profile, calc_req)
+
+
 @router.get("/summary", response_model=StudentAttendanceSummaryResponse)
 async def get_attendance_summary(
     student_id: Optional[str] = Query(None, description="Student profile ID (Teachers only)"),

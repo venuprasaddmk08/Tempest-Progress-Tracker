@@ -36,6 +36,7 @@ from app.core.errors import (
 )
 from app.core.logging import configure_logging, new_request_id, request_id_var
 from app.routers import (
+    analytics,
     announcements,
     assignments,
     attendance,
@@ -177,6 +178,7 @@ def create_app() -> FastAPI:
     app.include_router(timer.router, prefix=settings.API_V1_PREFIX)
     app.include_router(announcements.router, prefix=settings.API_V1_PREFIX)
     app.include_router(dashboard.router, prefix=settings.API_V1_PREFIX)
+    app.include_router(analytics.router, prefix=settings.API_V1_PREFIX)
     app.include_router(notifications.router, prefix=settings.API_V1_PREFIX)
     app.include_router(notifications.jobs_router, prefix=settings.API_V1_PREFIX)
 
