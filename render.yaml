@@ -1,0 +1,82 @@
+# render.yaml — Render Blueprint for Tempest Progress Tracker backend
+# Docs: https://render.com/docs/blueprint-spec
+#
+# Deploy from GitHub:
+#   Render Dashboard → New → Blueprint → connect this repo → Deploy
+#
+# You MUST set these env vars manually in the Render dashboard after first deploy
+# (or via the Render Environment Groups feature) — they contain secrets:
+#
+#   SECRET_KEY       → python3 -c "import secrets; print(secrets.token_hex(32))"
+#   DATABASE_URL     → from Neon dashboard (pooled, asyncpg scheme)
+#   RESEND_API_KEY   → from resend.com → API Keys
+#   CORS_ORIGINS     → your Vercel URL, e.g. https://tempest-xx.vercel.app
+#
+# All other vars below have safe defaults and can be customised in the dashboard.
+
+services:
+  - type: web
+    name: tempest-backend
+    runtime: python
+    rootDir: backend
+    plan: free          # change to "starter" ($7/mo) to avoid cold-start spin-down
+    region: oregon      # match your Neon DB region for lowest latency
+    branch: main
+    buildCommand: pip install -r requirements.txt && alembic upgrade head
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeploy: true    # redeploy automatically on every push to main
+
+    envVars:
+      # ── Application ────────────────────────────────────────
+      - key: APP_ENV
+        value: production
+
+      - key: API_V1_PREFIX
+        value: /api/v1
+
+      # ── Secrets (set manually in Render dashboard) ─────────
+      - key: SECRET_KEY
+        sync: false          # Render will prompt you to fill this in
+
+      - key: DATABASE_URL
+        sync: false          # paste the Neon asyncpg URL here
+
+      # ── CORS ───────────────────────────────────────────────
+      - key: CORS_ORIGINS
+        sync: false          # paste your Vercel URL after frontend is deployed
+
+      # ── Email (Resend) ─────────────────────────────────────
+      - key: EMAIL_PROVIDER
+        value: resend
+
+      - key: RESEND_API_KEY
+        sync: false          # paste from resend.com → API Keys
+
+      - key: RESEND_FROM_EMAIL
+        value: "Tempest Progress Tracker <onboarding@resend.dev>"
+        # Change to your verified domain once DNS is confirmed in Resend
+
+      # ── OTP / Email Verification ───────────────────────────
+      - key: REQUIRE_EMAIL_VERIFICATION
+        value: "false"       # flip to "true" after confirming email delivery works
+
+      - key: OTP_EXPIRY_MINUTES
+        value: "10"
+
+      - key: OTP_RESEND_COOLDOWN_SECONDS
+        value: "30"
+
+      - key: OTP_MAX_ATTEMPTS
+        value: "5"
+
+      # ── Token lifetimes ────────────────────────────────────
+      - key: ACCESS_TOKEN_EXPIRE_SECONDS
+        value: "900"
+
+      - key: REFRESH_TOKEN_EXPIRE_SECONDS
+        value: "604800"
+
+      # ── Request limits ─────────────────────────────────────
+      - key: MAX_REQUEST_SIZE_BYTES
+        value: "1048576"
