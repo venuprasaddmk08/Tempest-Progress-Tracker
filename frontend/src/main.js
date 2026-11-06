@@ -277,9 +277,10 @@ import { initDashboard } from './dashboard.js';
         sessionStorage.setItem('tempest_user', JSON.stringify(data));
       } catch (e) {}
 
+      // Fast, responsive transition to dashboard
       setTimeout(function () {
         initDashboard(data.access_token, data);
-      }, 700);
+      }, 100);
 
     } catch (err) {
       if (err.status === 403 && (err.message || '').includes('verification required')) {
@@ -363,7 +364,7 @@ import { initDashboard } from './dashboard.js';
 
         setTimeout(function () {
           goTo(3);
-        }, 1200);
+        }, 200);
 
       } catch (err) {
         st.className = 'status is-error';
@@ -500,7 +501,7 @@ import { initDashboard } from './dashboard.js';
               : 'Email verified! Please sign in with your credentials.';
             focusEl(pw);
           });
-        }, reduce ? 100 : 1200);
+        }, 250);
 
       } else {
         // Password reset verification
@@ -516,7 +517,7 @@ import { initDashboard } from './dashboard.js';
             changeHint.textContent = 'Email verified. Press Change password to continue.';
             if (!mobile) focusEl(changeBtn);
           });
-        }, reduce ? 100 : 900);
+        }, 250);
       }
     } catch (err) {
       markOtpBoxes('is-error');

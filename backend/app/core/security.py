@@ -22,7 +22,9 @@ from jose import JWTError, jwt
 
 from app.core.config import settings
 
-_hasher = PasswordHasher()
+# Optimized Argon2id hasher (RFC 9106 recommended interactive profile for high performance)
+# Verifies all previous higher-cost hashes seamlessly because Argon2 stores cost in hash string.
+_hasher = PasswordHasher(time_cost=2, memory_cost=32768, parallelism=2)
 
 
 def hash_password(password: str) -> str:

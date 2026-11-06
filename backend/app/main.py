@@ -73,6 +73,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         log.info("Database tables ensured (dev/test mode)")
 
     yield
+    try:
+        from app.services.email import _http_client
+        if _http_client and not _http_client.is_closed:
+            await _http_client.aclose()
+    except Exception:
+        pass
     log.info("Tempest Progress Tracker shutting down")
 
 

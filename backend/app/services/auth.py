@@ -13,7 +13,7 @@ from typing import Optional, Tuple, Union
 from fastapi import HTTPException, status
 from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import contains_eager, selectinload
 
 from app.core.config import settings
 from app.core.security import (
@@ -176,10 +176,11 @@ class AuthService:
 
         identifier = req.identifier
         # Find user either by email or by associated profile's public_id
+        # Single-query eager loading via outerjoin + contains_eager
         stmt = (
             select(User)
-            .outerjoin(StudentProfile, User.id == StudentProfile.user_id)
-            .outerjoin(TeacherProfile, User.id == TeacherProfile.user_id)
+            .outerjoin(User.student_profile)
+            .outerjoin(User.teacher_profile)
             .where(
                 or_(
                     User.email == identifier.lower(),
@@ -188,8 +189,8 @@ class AuthService:
                 )
             )
             .options(
-                selectinload(User.student_profile),
-                selectinload(User.teacher_profile),
+                contains_eager(User.student_profile),
+                contains_eager(User.teacher_profile),
             )
         )
         result = await self.db.execute(stmt)

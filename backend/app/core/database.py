@@ -29,11 +29,22 @@ def _make_engine(url: str):
     connect_args = {}
     if url.startswith("sqlite"):
         connect_args["check_same_thread"] = False
+        return create_async_engine(
+            url,
+            echo=settings.APP_ENV == "development",
+            connect_args=connect_args,
+            pool_pre_ping=True,
+        )
+
+    # High-performance async connection pool for production PostgreSQL (Neon)
     return create_async_engine(
         url,
-        echo=settings.APP_ENV == "development",
-        connect_args=connect_args,
+        echo=False,
         pool_pre_ping=True,
+        pool_size=10,
+        max_overflow=20,
+        pool_recycle=300,
+        pool_timeout=15.0,
     )
 
 

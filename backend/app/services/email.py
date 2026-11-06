@@ -23,6 +23,18 @@ log = logging.getLogger("tempest.email")
 # In-memory mailbox for tests and local development inspection
 outbox: List[Dict[str, Any]] = []
 
+# Persistent HTTP client pool for low-latency delivery
+_http_client: Optional[httpx.AsyncClient] = None
+# Circuit-breaker: disable Resend if domain is unverified / returns 403
+_resend_unverified_domain: bool = False
+
+
+def _get_http_client() -> httpx.AsyncClient:
+    global _http_client
+    if _http_client is None or _http_client.is_closed:
+        _http_client = httpx.AsyncClient(timeout=httpx.Timeout(6.0, connect=3.0))
+    return _http_client
+
 
 def clear_outbox() -> None:
     """Clear captured emails in outbox."""
@@ -209,6 +221,10 @@ async def _send_via_resend(
     body_html: Optional[str],
 ) -> bool:
     """Deliver email via Resend transactional HTTPS API."""
+    global _resend_unverified_domain
+    if _resend_unverified_domain:
+        return False
+
     if not settings.RESEND_API_KEY:
         log.warning("Resend selected but RESEND_API_KEY is not set.")
         return False
@@ -228,13 +244,16 @@ async def _send_via_resend(
         payload["html"] = body_html
 
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.post(url, headers=headers, json=payload)
-            if resp.status_code in (200, 201):
-                log.info(f"Email sent via Resend to {to_email}")
-                return True
-            log.error(f"Resend API error status={resp.status_code}: {resp.text}")
-            return False
+        client = _get_http_client()
+        resp = await client.post(url, headers=headers, json=payload)
+        if resp.status_code in (200, 201):
+            log.info(f"Email sent via Resend to {to_email}")
+            return True
+        log.error(f"Resend API error status={resp.status_code}: {resp.text}")
+        if resp.status_code == 403 and ("only send testing emails" in resp.text or "verify a domain" in resp.text):
+            log.warning("Resend unverified domain detected; enabling circuit breaker to skip Resend.")
+            _resend_unverified_domain = True
+        return False
     except Exception as exc:
         log.error(f"Resend connection error: {exc}")
         return False
@@ -274,13 +293,13 @@ async def _send_via_brevo(
         payload["htmlContent"] = body_html
 
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.post(url, headers=headers, json=payload)
-            if resp.status_code in (200, 201):
-                log.info(f"Email sent via Brevo to {to_email}")
-                return True
-            log.error(f"Brevo API error status={resp.status_code}: {resp.text}")
-            return False
+        client = _get_http_client()
+        resp = await client.post(url, headers=headers, json=payload)
+        if resp.status_code in (200, 201):
+            log.info(f"Email sent via Brevo to {to_email}")
+            return True
+        log.error(f"Brevo API error status={resp.status_code}: {resp.text}")
+        return False
     except Exception as exc:
         log.error(f"Brevo connection error: {exc}")
         return False
@@ -311,7 +330,7 @@ def _send_via_smtp_sync(
         if body_html:
             msg.attach(MIMEText(body_html, "html"))
 
-        with smtplib.SMTP(settings.MAIL_HOST, settings.MAIL_PORT, timeout=15) as server:
+        with smtplib.SMTP(settings.MAIL_HOST, settings.MAIL_PORT, timeout=8) as server:
             if settings.MAIL_USE_TLS:
                 server.starttls()
             if settings.MAIL_USERNAME and settings.MAIL_PASSWORD:
@@ -348,7 +367,7 @@ async def send_email(
         return True
 
     # If in development and no provider key configured, use local sink
-    has_resend = bool(settings.RESEND_API_KEY)
+    has_resend = bool(settings.RESEND_API_KEY) and not _resend_unverified_domain
     has_brevo = bool(settings.BREVO_API_KEY)
     has_smtp = bool(settings.MAIL_HOST and settings.MAIL_USERNAME)
 
@@ -356,46 +375,37 @@ async def send_email(
         log.info(f"[DEV MAIL SINK] To: {to_email} | Subject: {subject}")
         return True
 
-    # Determine primary provider
-    provider = (settings.EMAIL_PROVIDER or "resend").lower()
+    # Smart provider selection:
+    # Brevo delivers to ALL recipient addresses without sandbox domain verification hurdles.
+    # If Brevo is configured, prioritize Brevo unless user explicitly set EMAIL_PROVIDER=resend.
+    configured_provider = (settings.EMAIL_PROVIDER or "").lower().strip()
+    if configured_provider == "resend" and has_resend:
+        providers_order = ["resend", "brevo", "smtp"]
+    elif configured_provider == "smtp" and has_smtp:
+        providers_order = ["smtp", "brevo", "resend"]
+    elif has_brevo:
+        providers_order = ["brevo", "resend", "smtp"]
+    elif has_resend:
+        providers_order = ["resend", "brevo", "smtp"]
+    elif has_smtp:
+        providers_order = ["smtp"]
+    else:
+        providers_order = []
+
     success = False
-
-    if provider == "resend" and has_resend:
-        success = await _send_via_resend(to_email, subject, body_text, body_html)
-    elif provider == "brevo" and has_brevo:
-        success = await _send_via_brevo(to_email, subject, body_text, body_html)
-    elif provider == "smtp" and has_smtp:
-        import asyncio
-        loop = asyncio.get_running_loop()
-        success = await loop.run_in_executor(
-            None, _send_via_smtp_sync, to_email, subject, body_text, body_html
-        )
-
-    # Fallback logic: iterate through all remaining configured providers until one succeeds
-    if not success:
-        fallback_providers = []
-        if provider != "resend" and has_resend:
-            fallback_providers.append("resend")
-        if provider != "brevo" and has_brevo:
-            fallback_providers.append("brevo")
-        if provider != "smtp" and has_smtp:
-            fallback_providers.append("smtp")
-
-        for fb in fallback_providers:
-            log.info(f"Attempting fallback to {fb} provider...")
-            if fb == "resend":
-                success = await _send_via_resend(to_email, subject, body_text, body_html)
-            elif fb == "brevo":
-                success = await _send_via_brevo(to_email, subject, body_text, body_html)
-            elif fb == "smtp":
-                import asyncio
-                loop = asyncio.get_running_loop()
-                success = await loop.run_in_executor(
-                    None, _send_via_smtp_sync, to_email, subject, body_text, body_html
-                )
-            if success:
-                log.info(f"Email sent successfully via fallback provider {fb} to {to_email}")
-                break
+    for p in providers_order:
+        if p == "resend" and has_resend:
+            success = await _send_via_resend(to_email, subject, body_text, body_html)
+        elif p == "brevo" and has_brevo:
+            success = await _send_via_brevo(to_email, subject, body_text, body_html)
+        elif p == "smtp" and has_smtp:
+            import asyncio
+            loop = asyncio.get_running_loop()
+            success = await loop.run_in_executor(
+                None, _send_via_smtp_sync, to_email, subject, body_text, body_html
+            )
+        if success:
+            break
 
     return success
 
