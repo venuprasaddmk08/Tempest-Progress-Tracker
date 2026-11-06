@@ -95,7 +95,7 @@ class AnalyticsService:
         # Validation: future attended cannot exceed future classes
         if req.future_attended > req.future_classes:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Planned future attended count cannot exceed planned future classes count.",
             )
 
@@ -105,7 +105,7 @@ class AnalyticsService:
             p = req.current_attended_override or 0
             if p > c:
                 raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                     detail="Attended classes cannot exceed conducted classes.",
                 )
             subj_name = req.subject or "Simulated Subject"

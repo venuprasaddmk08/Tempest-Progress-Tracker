@@ -5,13 +5,7 @@ testpaths = ["tests"]
 python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
-# Never let tests read a production .env — override DATABASE_URL in conftest
-env = [
-    "APP_ENV=test",
-    "DATABASE_URL=sqlite+aiosqlite:///./tempest_test.db",
-    "SECRET_KEY=test-secret-key-not-for-production-use",
-    "CORS_ORIGINS=",
-]
+# Test env vars are set in tests/conftest.py via os.environ before any imports.
 
 [tool.ruff]
 line-length = 100

@@ -265,3 +265,4 @@ async def test_resend_cooldown_and_invalidation(client: AsyncClient, db_session:
         json={"email": "t_cooldown@faculty.example.com", "otp": otp2},
     )
     assert res_new.status_code == 200
+

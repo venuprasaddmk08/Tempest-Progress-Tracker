@@ -18,7 +18,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(".env", "../.env"),
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "sqlite+aiosqlite:///./tempest_dev.db"
 
     # ── Security ─────────────────────────────────────────
-    SECRET_KEY: str
+    SECRET_KEY: str = "tempest_dev_secret_key_8f3a9e1c2b4d6e8a0f2c4e6a8b0d2f4a"
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_SECONDS: int = 900
     REFRESH_TOKEN_EXPIRE_SECONDS: int = 604800
@@ -99,6 +99,11 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_production_settings(self) -> "Settings":
         if self.is_production:
+            if not self.SECRET_KEY or self.SECRET_KEY.startswith("tempest_dev_"):
+                raise ValueError(
+                    "Production mode requires a production SECRET_KEY. "
+                    "Generate one with: python -c \"import secrets; print(secrets.token_hex(32))\""
+                )
             has_resend = bool(self.RESEND_API_KEY)
             has_brevo = bool(self.BREVO_API_KEY)
             has_smtp = bool(self.MAIL_HOST and self.MAIL_USERNAME and self.MAIL_PASSWORD)

@@ -176,3 +176,4 @@ Frontend will be accessible at `http://localhost:3000`.
 3. Add Environment Variable:
    - `VITE_API_BASE_URL` = `https://<your-render-backend>.onrender.com/api/v1`
 4. Deploy!
+

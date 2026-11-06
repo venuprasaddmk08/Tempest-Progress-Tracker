@@ -562,12 +562,12 @@ class AcademicService:
             # Validate numeric bounds
             if entry.marks_obtained < Decimal("0"):
                 raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                     detail=f"Marks obtained cannot be negative: {entry.marks_obtained}",
                 )
             if entry.marks_obtained > exam.max_marks:
                 raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                     detail=f"Marks obtained ({entry.marks_obtained}) cannot exceed maximum marks ({exam.max_marks}).",
                 )
 
@@ -692,7 +692,7 @@ class AcademicService:
         if mark.is_published:
             if not req.reason or not req.reason.strip():
                 raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                     detail="An explicit reason is mandatory when correcting published marks.",
                 )
 

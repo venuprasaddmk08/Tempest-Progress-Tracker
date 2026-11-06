@@ -30,3 +30,4 @@ def downgrade() -> None:
         batch_op.drop_column('otp_created_at')
         batch_op.drop_column('otp_attempts')
         batch_op.drop_column('otp_purpose')
+
