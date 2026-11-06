@@ -123,3 +123,35 @@ class DayOfWeek(str, enum.Enum):
     saturday = "saturday"
     sunday = "sunday"
 
+
+class TodoPriority(str, enum.Enum):
+    low = "low"
+    medium = "medium"
+    high = "high"
+    urgent = "urgent"
+
+
+class TodoStatus(str, enum.Enum):
+    pending = "pending"
+    completed = "completed"
+
+
+class TimerStatus(str, enum.Enum):
+    configured = "configured"
+    running = "running"
+    paused = "paused"
+    completed = "completed"
+    reset = "reset"
+
+
+class AnnouncementScope(str, enum.Enum):
+    all_students = "all_students"
+    class_specific = "class_specific"
+
+
+class AnnouncementStatus(str, enum.Enum):
+    draft = "draft"
+    published = "published"
+    archived = "archived"
+
+

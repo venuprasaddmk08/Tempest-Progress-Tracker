@@ -35,15 +35,20 @@ from app.core.errors import (
 )
 from app.core.logging import configure_logging, new_request_id, request_id_var
 from app.routers import (
+    announcements,
     assignments,
     attendance,
     auth,
     class_group,
+    dashboard,
     exams,
+    goals,
     health,
     leave,
     marks,
+    timer,
     timetable,
+    todos,
 )
 
 log = logging.getLogger("tempest.main")
@@ -142,6 +147,11 @@ def create_app() -> FastAPI:
     app.include_router(exams.router, prefix=settings.API_V1_PREFIX)
     app.include_router(marks.router, prefix=settings.API_V1_PREFIX)
     app.include_router(assignments.router, prefix=settings.API_V1_PREFIX)
+    app.include_router(todos.router, prefix=settings.API_V1_PREFIX)
+    app.include_router(goals.router, prefix=settings.API_V1_PREFIX)
+    app.include_router(timer.router, prefix=settings.API_V1_PREFIX)
+    app.include_router(announcements.router, prefix=settings.API_V1_PREFIX)
+    app.include_router(dashboard.router, prefix=settings.API_V1_PREFIX)
 
     return app
 

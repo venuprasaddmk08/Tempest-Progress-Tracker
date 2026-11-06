@@ -22,14 +22,17 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
-from app.models.enums import NotificationCategory
+from app.models.enums import (
+    AnnouncementScope,
+    AnnouncementStatus,
+    NotificationCategory,
+)
 
 
 class Announcement(Base):
     """
-    A broadcast message from a teacher to either a specific class group
-    or all classes they own/share.
-    class_group_id = NULL means the announcement is global for that teacher's classes.
+    A broadcast message from a teacher to either all connected students
+    or one/more specific class groups.
     """
 
     __tablename__ = "announcements"
@@ -40,17 +43,84 @@ class Announcement(Base):
     )
     class_group_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("class_groups.id", ondelete="CASCADE"),
-        nullable=True, index=True
+        nullable=True, index=True,
+        comment="Primary target class group if single-target, or NULL if multi/global"
     )
     title: Mapped[str] = mapped_column(String(400), nullable=False)
     body: Mapped[str] = mapped_column(Text, nullable=False)
+    target_scope: Mapped[AnnouncementScope] = mapped_column(
+        String(20), default=AnnouncementScope.class_specific, nullable=False, index=True
+    )
+    status: Mapped[AnnouncementStatus] = mapped_column(
+        String(20), default=AnnouncementStatus.draft, nullable=False, index=True
+    )
+    published_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    expires_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
     is_pinned: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     author: Mapped["TeacherProfile"] = relationship(back_populates="announcements")
     class_group: Mapped["ClassGroup | None"] = relationship(back_populates="announcements")
+    targets: Mapped[list["AnnouncementTarget"]] = relationship(
+        back_populates="announcement", cascade="all, delete-orphan"
+    )
+    audit_entries: Mapped[list["AnnouncementAuditEntry"]] = relationship(
+        back_populates="announcement", cascade="all, delete-orphan"
+    )
 
     __table_args__ = (
         Index("ix_announcement_author_class", "author_id", "class_group_id"),
+        Index("ix_announcement_status_scope", "status", "target_scope"),
+    )
+
+
+class AnnouncementTarget(Base):
+    """
+    Junction mapping an announcement to multiple targeted class groups.
+    """
+
+    __tablename__ = "announcement_targets"
+
+    announcement_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("announcements.id", ondelete="CASCADE"),
+        nullable=False, index=True
+    )
+    class_group_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("class_groups.id", ondelete="CASCADE"),
+        nullable=False, index=True
+    )
+
+    announcement: Mapped["Announcement"] = relationship(back_populates="targets")
+    class_group: Mapped["ClassGroup"] = relationship()
+
+    __table_args__ = (
+        UniqueConstraint("announcement_id", "class_group_id", name="uq_announcement_target_class"),
+    )
+
+
+class AnnouncementAuditEntry(Base):
+    """
+    Audit log for announcement edits, publishing, and retractions.
+    """
+
+    __tablename__ = "announcement_audits"
+
+    announcement_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("announcements.id", ondelete="CASCADE"),
+        nullable=False, index=True
+    )
+    actor_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True
+    )
+    action: Mapped[str] = mapped_column(String(32), nullable=False)
+    previous_data: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    announcement: Mapped["Announcement"] = relationship(back_populates="audit_entries")
+    actor: Mapped["User | None"] = relationship()
+
+    __table_args__ = (
+        Index("ix_announcement_audit_announcement", "announcement_id"),
     )
 
 

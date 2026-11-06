@@ -7,6 +7,8 @@ Alembic can discover them for autogenerate.
 Add new model modules here as they are created in later phases.
 """
 from app.models.enums import (  # noqa: F401
+    AnnouncementScope,
+    AnnouncementStatus,
     AppealStatus,
     AssignmentState,
     AssignmentStatus,
@@ -17,6 +19,9 @@ from app.models.enums import (  # noqa: F401
     InvitationStatus,
     LeaveStatus,
     NotificationCategory,
+    TimerStatus,
+    TodoPriority,
+    TodoStatus,
     TransferStatus,
     UserRole,
 )
@@ -55,6 +60,14 @@ from app.models.academics import (  # noqa: F401
 )
 from app.models.communication import (  # noqa: F401
     Announcement,
+    AnnouncementAuditEntry,
+    AnnouncementTarget,
     Notification,
     StudySession,
+)
+from app.models.productivity import (  # noqa: F401
+    DailyGoal,
+    TimerPreference,
+    TimerSession,
+    TodoItem,
 )

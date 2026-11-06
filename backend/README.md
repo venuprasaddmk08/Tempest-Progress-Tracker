@@ -357,6 +357,52 @@ The source document lists 8 teaching periods and a lunch interval. Even though a
    - Closed assignments automatically mark remaining unsubmitted entries as `missed` / `overdue`.
 7. **Record Retention Policy**: When a student leaves or is removed from a class group, their historical examination marks and assignment submissions are preserved.
 
+---
+
+## Productivity, Focus Timer, Announcements & Dashboard — documented interpretation
+
+1. **Personal To-Dos & Privacy Scoping**:
+   - Both students and teachers can manage personal tasks with title, description, due date, priority (`low`, `medium`, `high`, `urgent`), and status (`pending`, `completed`).
+   - Tasks are strictly private to the authenticated `user_id` and cannot be accessed or altered by any other user.
+2. **Student Daily Goals**:
+   - Students maintain date-stamped daily goals (`goal_date`, `title`, `description`, `is_completed`).
+   - Incomplete daily goals are tracked for aggregate dashboard counts and reminder alerts.
+   - Teachers cannot create or alter daily goals.
+3. **Focus / Study Timer & Timestamp Arithmetic**:
+   - **No per-second writes**: The server avoids heavy database write traffic by storing timer events and timestamps (`started_at`, `last_resumed_at`, `paused_at`, `completed_at`, `break_started_at`) and accumulated seconds.
+   - **Elapsed & Remaining Calculations**:
+     - When running: `elapsed = accumulated_elapsed + (now - last_resumed_at)`.
+     - Remaining focus time: `max(0, target_duration_seconds - elapsed)`.
+     - When completed: `elapsed = target_duration_seconds`, `remaining = 0`.
+   - **5-Minute & 10-Minute Break Tracking**:
+     - Pausing supports break types (`short_5min`, `long_10min`).
+     - While in a break, remaining focus time is frozen and break elapsed time accumulates: `accumulated_break + (now - break_started_at)`.
+     - **No Auto-Resume**: The study timer will never auto-resume when break time elapses; resuming requires an explicit POST to `/api/v1/timer/resume`.
+   - **Idempotent State Transitions**:
+     - Calling `/pause` on an already paused timer returns current paused state.
+     - Calling `/resume` or `/start` on an already running timer returns current running state.
+     - Invalid transitions (e.g. attempting to pause a completed timer) are rejected with HTTP 400.
+   - **Timer Preferences**: Users can save preferences (`default_duration_minutes`, `short_break_minutes`, `long_break_minutes`, `sound_enabled`), applied when initializing new sessions.
+4. **Announcements & Publication Rules**:
+   - **Targeting Scopes**: `all_students` (broadcast to all enrolled students across school/app) or `class_specific` (one or more classes specified via `class_group_ids`).
+   - **Teacher Class Access Enforcement**: Teachers can only target classes they own or have shared co-teaching access to; unauthorized targets are rejected with HTTP 403.
+   - **Draft, Published, and Archived States**:
+     - Drafts are invisible to students.
+     - Publishing (`POST /api/v1/announcements/{id}/publish`) sets `published_at` and creates in-app notifications for all eligible students.
+     - **Dynamic Membership Visibility**: A student only sees class-specific announcements for classes where they currently hold an `active` membership. If a student leaves or is removed from a class, access to that class's announcements is immediately revoked on subsequent queries.
+   - **Retraction & Audited Changes**:
+     - Teachers can retract announcements they authored (`POST /api/v1/announcements/{id}/retract`).
+     - A non-empty retraction `reason` is strictly required. Retraction transitions the announcement to `archived` and creates an immutable entry in `announcement_audit_entries`.
+     - Retracted announcements are excluded from normal list views unless `include_archived=true` is requested.
+5. **Dashboard Aggregate Summaries & 7-Day Agendas**:
+   - **Canonical Derivation**: Dashboard summaries (`/api/v1/dashboard/summary`) and agendas (`/api/v1/dashboard/agenda`) are calculated directly from canonical relational records (`todo_items`, `daily_goals`, `assignments`, `assignment_submissions`, `class_groups`, `timetable_slots`, `exams`), ensuring zero drift from separately mutable counters.
+   - **Student Dashboard Metrics**: Pending/completed to-dos, incomplete/completed daily goals for today, pending assignments awaiting submission, and upcoming exams.
+   - **Teacher Dashboard Metrics**: Pending/completed to-dos, number of owned/managed classes, assignments pending grading, and upcoming scheduled exams.
+   - **Next-7-Day Agenda**:
+     - Generates a chronological schedule spanning `[today, today + 6 days]`.
+     - Maps weekly recurring `timetable_slots` to the corresponding calendar days.
+     - Integrates published examinations and assignment due dates falling within the 7-day window.
+
 
 
 
