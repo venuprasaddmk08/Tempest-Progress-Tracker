@@ -47,6 +47,9 @@ function renderInitialShell() {
     <div class="dash-book-wrap">
       <!-- Side Navigation Book Tabs -->
       <nav class="dash-tabs-bar" aria-label="Book Navigation">
+        <div class="dash-brand-tab" title="Tempest Progress Tracker" style="display:flex; align-items:center; justify-content:center; padding:4px 6px; margin-bottom:6px;">
+          <img src="/favicon.png" alt="Tempest" style="width:28px; height:28px; object-fit:contain; border-radius:6px;" />
+        </div>
         <button type="button" class="dash-tab-btn is-active" data-tab="overview" title="Student Overview">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
           <span class="dash-tab-label">Overview</span>
@@ -76,6 +79,7 @@ function renderInitialShell() {
         <!-- Left Page: Student Overview -->
         <div class="dash-page dash-page-left" id="dash-left-page">
           <div class="dash-header-left">
+            <img src="/logo.png" alt="Tempest Progress Tracker Logo" class="dash-header-logo" style="width:52px; height:52px; object-fit:contain; border-radius:12px; background:#FFFFFF; padding:4px; box-shadow:0 3px 10px rgba(0,0,0,0.12); border:1.5px solid var(--paper-edge); flex-shrink:0;" />
             <div class="dash-avatar" id="dash-avatar">--</div>
             <div class="dash-greeting-wrap">
               <h1 class="dash-greeting" id="dash-greeting">Loading student…</h1>
