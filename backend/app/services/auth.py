@@ -6,6 +6,7 @@ Routes delegate entirely to this service layer.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Tuple, Union
@@ -106,7 +107,13 @@ class AuthService:
         await self.db.refresh(profile)
 
         if settings.REQUIRE_EMAIL_VERIFICATION:
-            await send_otp_email(to_email=user.email, otp=otp, purpose="account_verification")
+            try:
+                if settings.is_testing:
+                    await send_otp_email(to_email=user.email, otp=otp, purpose="account_verification")
+                else:
+                    asyncio.create_task(send_otp_email(to_email=user.email, otp=otp, purpose="account_verification"))
+            except Exception as e:
+                log.error(f"Error dispatching registration verification email: {e}")
 
         log.info(f"Student registered: public_id={public_id} email={user.email}")
         return user, profile
@@ -161,7 +168,13 @@ class AuthService:
         await self.db.refresh(profile)
 
         if settings.REQUIRE_EMAIL_VERIFICATION:
-            await send_otp_email(to_email=user.email, otp=otp, purpose="account_verification")
+            try:
+                if settings.is_testing:
+                    await send_otp_email(to_email=user.email, otp=otp, purpose="account_verification")
+                else:
+                    asyncio.create_task(send_otp_email(to_email=user.email, otp=otp, purpose="account_verification"))
+            except Exception as e:
+                log.error(f"Error dispatching registration verification email: {e}")
 
         log.info(f"Teacher registered: public_id={public_id} email={user.email}")
         return user, profile
@@ -311,7 +324,13 @@ class AuthService:
         user.otp_created_at = now.isoformat()
         await self.db.commit()
 
-        await send_otp_email(to_email=user.email, otp=otp, purpose="password_reset")
+        try:
+            if settings.is_testing:
+                await send_otp_email(to_email=user.email, otp=otp, purpose="password_reset")
+            else:
+                asyncio.create_task(send_otp_email(to_email=user.email, otp=otp, purpose="password_reset"))
+        except Exception as e:
+            log.error(f"Error dispatching password reset email: {e}")
         log.info(f"Password reset OTP issued for user_id={user.id}")
 
     async def verify_otp(self, req: VerifyOtpRequest, expected_purpose: str = "password_reset") -> str:
@@ -453,7 +472,13 @@ class AuthService:
         await self.db.commit()
 
         email_purpose = "account_verification" if purpose == "email_verification" else "password_reset"
-        await send_otp_email(to_email=user.email, otp=otp, purpose=email_purpose)
+        try:
+            if settings.is_testing:
+                await send_otp_email(to_email=user.email, otp=otp, purpose=email_purpose)
+            else:
+                asyncio.create_task(send_otp_email(to_email=user.email, otp=otp, purpose=email_purpose))
+        except Exception as e:
+            log.error(f"Error dispatching resend OTP email: {e}")
         log.info(f"Resent OTP for user_id={user.id} purpose={purpose}")
         return settings.OTP_RESEND_COOLDOWN_SECONDS
 
@@ -489,7 +514,13 @@ class AuthService:
         user.otp_created_at = now.isoformat()
         await self.db.commit()
 
-        await send_otp_email(to_email=user.email, otp=otp, purpose="account_verification")
+        try:
+            if settings.is_testing:
+                await send_otp_email(to_email=user.email, otp=otp, purpose="account_verification")
+            else:
+                asyncio.create_task(send_otp_email(to_email=user.email, otp=otp, purpose="account_verification"))
+        except Exception as e:
+            log.error(f"Error dispatching email verification OTP: {e}")
         log.info(f"Email verification OTP sent for user_id={user.id}")
 
     async def confirm_email_verification(self, email: str, otp: str) -> Optional[str]:

@@ -364,7 +364,7 @@ import { initDashboard } from './dashboard.js';
 
         setTimeout(function () {
           goTo(3);
-        }, 200);
+        }, 50);
 
       } catch (err) {
         st.className = 'status is-error';
@@ -501,7 +501,7 @@ import { initDashboard } from './dashboard.js';
               : 'Email verified! Please sign in with your credentials.';
             focusEl(pw);
           });
-        }, 250);
+        }, 100);
 
       } else {
         // Password reset verification
@@ -517,7 +517,7 @@ import { initDashboard } from './dashboard.js';
             changeHint.textContent = 'Email verified. Press Change password to continue.';
             if (!mobile) focusEl(changeBtn);
           });
-        }, 250);
+        }, 100);
       }
     } catch (err) {
       markOtpBoxes('is-error');
