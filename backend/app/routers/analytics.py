@@ -92,3 +92,4 @@ async def get_student_overview(
         teacher=user.teacher_profile,
         student_id=student_id,
     )
+

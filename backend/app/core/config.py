@@ -41,7 +41,12 @@ class Settings(BaseSettings):
     # ── CORS ─────────────────────────────────────────────
     CORS_ORIGINS: str = ""  # comma-separated; empty → no origins allowed
 
-    # ── Mail ─────────────────────────────────────────────
+    # ── Mail & Email Providers ───────────────────────────
+    EMAIL_PROVIDER: str = "resend"  # resend | brevo | smtp
+    RESEND_API_KEY: str = ""
+    RESEND_FROM_EMAIL: str = "onboarding@resend.dev"
+    BREVO_API_KEY: str = ""
+    BREVO_FROM_EMAIL: str = ""
     MAIL_HOST: str = ""
     MAIL_PORT: int = 587
     MAIL_USERNAME: str = ""
@@ -49,12 +54,27 @@ class Settings(BaseSettings):
     MAIL_FROM: str = ""
     MAIL_USE_TLS: bool = True
 
+    # ── Email Verification & OTP ─────────────────────────
+    REQUIRE_EMAIL_VERIFICATION: bool = False
+    OTP_EXPIRY_MINUTES: int = 10
+    OTP_RESEND_COOLDOWN_SECONDS: int = 30
+    OTP_MAX_ATTEMPTS: int = 5
+
     # ── Request limits ────────────────────────────────────
     MAX_REQUEST_SIZE_BYTES: int = 1_048_576  # 1 MB
 
     # ── Computed properties ───────────────────────────────
     @property
     def cors_origins_list(self) -> List[str]:
+        if not self.CORS_ORIGINS:
+            if self.APP_ENV in ("development", "test"):
+                return [
+                    "http://localhost:3000",
+                    "http://localhost:5173",
+                    "http://127.0.0.1:3000",
+                    "http://127.0.0.1:5173",
+                ]
+            return []
         return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
 
     @property
@@ -79,16 +99,13 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_production_settings(self) -> "Settings":
         if self.is_production:
-            missing = []
-            if not self.MAIL_HOST:
-                missing.append("MAIL_HOST")
-            if not self.MAIL_USERNAME:
-                missing.append("MAIL_USERNAME")
-            if not self.MAIL_PASSWORD:
-                missing.append("MAIL_PASSWORD")
-            if missing:
+            has_resend = bool(self.RESEND_API_KEY)
+            has_brevo = bool(self.BREVO_API_KEY)
+            has_smtp = bool(self.MAIL_HOST and self.MAIL_USERNAME and self.MAIL_PASSWORD)
+            if not (has_resend or has_brevo or has_smtp):
                 raise ValueError(
-                    f"Production mode requires these variables to be set: {', '.join(missing)}"
+                    "Production mode requires at least one email provider configured: "
+                    "RESEND_API_KEY, BREVO_API_KEY, or (MAIL_HOST, MAIL_USERNAME, MAIL_PASSWORD)"
                 )
         return self
 

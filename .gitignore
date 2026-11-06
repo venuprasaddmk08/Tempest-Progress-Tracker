@@ -55,6 +55,13 @@ desktop.ini
 # (keep alembic.ini and migrations/ committed; exclude auto-generated offline SQL)
 offline_migrations/
 
+# ── Node / Frontend ───────────────────────────────────────────────────────────
+node_modules/
+frontend/node_modules/
+frontend/dist/
+.vite/
+frontend/.vite/
+
 # ── Zip / archive ─────────────────────────────────────────────────────────────
 *.zip
 *.tar.gz

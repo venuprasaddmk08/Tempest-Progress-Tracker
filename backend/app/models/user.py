@@ -59,6 +59,9 @@ class User(Base):
     # OTP for email verification / forgot-password
     otp_hash: Mapped[str | None] = mapped_column(String(128), nullable=True)
     otp_expires_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    otp_purpose: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    otp_attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    otp_created_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
     # Relationships
     student_profile: Mapped["StudentProfile | None"] = relationship(

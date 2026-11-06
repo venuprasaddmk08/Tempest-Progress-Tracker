@@ -182,3 +182,4 @@ class StudentOverviewResponse(BaseModel):
     attendance_streak: int
     marks_history: Dict[str, Any]
     assignments_summary: Dict[str, Any]
+

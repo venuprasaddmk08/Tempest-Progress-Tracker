@@ -68,13 +68,24 @@ class AuthService:
                 detail="An account with this email address already exists.",
             )
 
+        now = datetime.now(timezone.utc)
+        is_verified = not settings.REQUIRE_EMAIL_VERIFICATION
+
         user = User(
             email=req.email,
             hashed_password=hash_password(req.password),
             role=UserRole.student,
             is_active=True,
-            is_verified=True,  # Activated upon registration
+            is_verified=is_verified,
         )
+        if settings.REQUIRE_EMAIL_VERIFICATION:
+            otp = generate_six_digit_otp()
+            user.otp_hash = hash_otp(otp)
+            user.otp_expires_at = (now + timedelta(minutes=settings.OTP_EXPIRY_MINUTES)).isoformat()
+            user.otp_purpose = "email_verification"
+            user.otp_attempts = 0
+            user.otp_created_at = now.isoformat()
+
         self.db.add(user)
         await self.db.flush()
 
@@ -92,6 +103,9 @@ class AuthService:
         await self.db.refresh(user)
         await self.db.refresh(profile)
 
+        if settings.REQUIRE_EMAIL_VERIFICATION:
+            await send_otp_email(to_email=user.email, otp=otp, purpose="account_verification")
+
         log.info(f"Student registered: public_id={public_id} email={user.email}")
         return user, profile
 
@@ -107,13 +121,24 @@ class AuthService:
                 detail="An account with this email address already exists.",
             )
 
+        now = datetime.now(timezone.utc)
+        is_verified = not settings.REQUIRE_EMAIL_VERIFICATION
+
         user = User(
             email=req.email,
             hashed_password=hash_password(req.password),
             role=UserRole.teacher,
             is_active=True,
-            is_verified=True,
+            is_verified=is_verified,
         )
+        if settings.REQUIRE_EMAIL_VERIFICATION:
+            otp = generate_six_digit_otp()
+            user.otp_hash = hash_otp(otp)
+            user.otp_expires_at = (now + timedelta(minutes=settings.OTP_EXPIRY_MINUTES)).isoformat()
+            user.otp_purpose = "email_verification"
+            user.otp_attempts = 0
+            user.otp_created_at = now.isoformat()
+
         self.db.add(user)
         await self.db.flush()
 
@@ -130,6 +155,9 @@ class AuthService:
         await self.db.commit()
         await self.db.refresh(user)
         await self.db.refresh(profile)
+
+        if settings.REQUIRE_EMAIL_VERIFICATION:
+            await send_otp_email(to_email=user.email, otp=otp, purpose="account_verification")
 
         log.info(f"Teacher registered: public_id={public_id} email={user.email}")
         return user, profile
@@ -166,6 +194,13 @@ class AuthService:
         if not user or not user.is_active:
             log.warning(f"Failed login attempt for identifier={identifier}")
             raise generic_error
+
+        if settings.REQUIRE_EMAIL_VERIFICATION and not user.is_verified:
+            log.warning(f"Login rejected: email not verified for user_id={user.id}")
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Email verification required. Please verify your email before logging in.",
+            )
 
         # Role enforcement: Reject attempt to log in as teacher with student account, etc.
         if user.role != req.role:
@@ -248,49 +283,196 @@ class AuthService:
             log.info(f"Forgot password requested for non-existent email: {req.email}")
             return
 
+        now = datetime.now(timezone.utc)
+        if user.otp_created_at:
+            try:
+                created_dt = datetime.fromisoformat(user.otp_created_at)
+                elapsed = (now - created_dt).total_seconds()
+                if elapsed < settings.OTP_RESEND_COOLDOWN_SECONDS:
+                    wait_sec = int(settings.OTP_RESEND_COOLDOWN_SECONDS - elapsed)
+                    raise HTTPException(
+                        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                        detail=f"Please wait {wait_sec} seconds before requesting a new code.",
+                    )
+            except (ValueError, TypeError):
+                pass
+
         otp = generate_six_digit_otp()
         user.otp_hash = hash_otp(otp)
-        # 10 minute OTP lifetime
-        expiry = datetime.now(timezone.utc) + timedelta(minutes=10)
+        expiry = now + timedelta(minutes=settings.OTP_EXPIRY_MINUTES)
         user.otp_expires_at = expiry.isoformat()
+        user.otp_purpose = "password_reset"
+        user.otp_attempts = 0
+        user.otp_created_at = now.isoformat()
         await self.db.commit()
 
-        await send_otp_email(to_email=user.email, otp=otp, purpose="Password Reset")
+        await send_otp_email(to_email=user.email, otp=otp, purpose="password_reset")
         log.info(f"Password reset OTP issued for user_id={user.id}")
 
-    async def verify_otp(self, req: VerifyOtpRequest) -> str:
+    async def verify_otp(self, req: VerifyOtpRequest, expected_purpose: str = "password_reset") -> str:
         invalid_err = HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid or expired verification code.",
         )
-        stmt = select(User).where(User.email == req.email, User.is_active == True)
+        stmt = select(User).where(User.email == req.email, User.is_active == True).with_for_update()
         res = await self.db.execute(stmt)
         user = res.scalar_one_or_none()
 
         if not user or not user.otp_hash or not user.otp_expires_at:
             raise invalid_err
 
+        # Prevent cross-purpose OTP usage (e.g. registration OTP cannot reset password)
+        if user.otp_purpose and user.otp_purpose != expected_purpose:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid verification code for this action.",
+            )
+
         now_iso = datetime.now(timezone.utc).isoformat()
         if user.otp_expires_at < now_iso:
             user.otp_hash = None
             user.otp_expires_at = None
+            user.otp_purpose = None
+            user.otp_attempts = 0
+            user.otp_created_at = None
             await self.db.commit()
-            raise invalid_err
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Verification code has expired. Please request a new code.",
+            )
+
+        if user.otp_attempts >= settings.OTP_MAX_ATTEMPTS:
+            user.otp_hash = None
+            user.otp_expires_at = None
+            user.otp_purpose = None
+            user.otp_attempts = 0
+            user.otp_created_at = None
+            await self.db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Maximum verification attempts exceeded. Please request a new code.",
+            )
 
         if not verify_otp_hash(req.otp, user.otp_hash):
-            raise invalid_err
+            user.otp_attempts += 1
+            await self.db.commit()
+            remaining = max(0, settings.OTP_MAX_ATTEMPTS - user.otp_attempts)
+            if remaining == 0:
+                user.otp_hash = None
+                user.otp_expires_at = None
+                user.otp_purpose = None
+                user.otp_attempts = 0
+                user.otp_created_at = None
+                await self.db.commit()
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Incorrect verification code. Maximum attempts exceeded.",
+                )
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Incorrect verification code. Try again.",
+            )
 
-        # OTP verified! Clear OTP to prevent replay
+        # OTP verified! Clear OTP atomically to prevent replay
         user.otp_hash = None
         user.otp_expires_at = None
+        user.otp_purpose = None
+        user.otp_attempts = 0
+        user.otp_created_at = None
+
+        if expected_purpose == "email_verification":
+            user.is_verified = True
+            await self.db.commit()
+            return "Email verified successfully."
+
         await self.db.commit()
 
         # Issue short-lived password reset grant JWT (10 min expiry)
         grant = create_access_token(
             data={"sub": user.id, "purpose": "password_reset", "email": user.email},
-            expires_delta=timedelta(minutes=10),
+            expires_delta=timedelta(minutes=settings.OTP_EXPIRY_MINUTES),
         )
         return grant
+
+    async def resend_otp(self, email: str, purpose: str = "password_reset") -> int:
+        stmt = select(User).where(User.email == email, User.is_active == True)
+        res = await self.db.execute(stmt)
+        user = res.scalar_one_or_none()
+
+        now = datetime.now(timezone.utc)
+        if not user:
+            # Prevent email enumeration: return simulated cooldown
+            return settings.OTP_RESEND_COOLDOWN_SECONDS
+
+        if user.otp_created_at:
+            try:
+                created_dt = datetime.fromisoformat(user.otp_created_at)
+                elapsed = (now - created_dt).total_seconds()
+                if elapsed < settings.OTP_RESEND_COOLDOWN_SECONDS:
+                    wait_sec = int(settings.OTP_RESEND_COOLDOWN_SECONDS - elapsed)
+                    raise HTTPException(
+                        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                        detail=f"Please wait {wait_sec} seconds before requesting a new code.",
+                    )
+            except (ValueError, TypeError):
+                pass
+
+        # Invalidate old code and generate fresh OTP
+        otp = generate_six_digit_otp()
+        user.otp_hash = hash_otp(otp)
+        expiry = now + timedelta(minutes=settings.OTP_EXPIRY_MINUTES)
+        user.otp_expires_at = expiry.isoformat()
+        user.otp_purpose = purpose
+        user.otp_attempts = 0
+        user.otp_created_at = now.isoformat()
+        await self.db.commit()
+
+        email_purpose = "account_verification" if purpose == "email_verification" else "password_reset"
+        await send_otp_email(to_email=user.email, otp=otp, purpose=email_purpose)
+        log.info(f"Resent OTP for user_id={user.id} purpose={purpose}")
+        return settings.OTP_RESEND_COOLDOWN_SECONDS
+
+    async def request_email_verification(self, email: str) -> None:
+        stmt = select(User).where(User.email == email, User.is_active == True)
+        res = await self.db.execute(stmt)
+        user = res.scalar_one_or_none()
+
+        if not user or user.is_verified:
+            # Safe response: do not leak whether account exists or is verified
+            return
+
+        now = datetime.now(timezone.utc)
+        if user.otp_created_at:
+            try:
+                created_dt = datetime.fromisoformat(user.otp_created_at)
+                elapsed = (now - created_dt).total_seconds()
+                if elapsed < settings.OTP_RESEND_COOLDOWN_SECONDS:
+                    wait_sec = int(settings.OTP_RESEND_COOLDOWN_SECONDS - elapsed)
+                    raise HTTPException(
+                        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                        detail=f"Please wait {wait_sec} seconds before requesting a new code.",
+                    )
+            except (ValueError, TypeError):
+                pass
+
+        otp = generate_six_digit_otp()
+        user.otp_hash = hash_otp(otp)
+        expiry = now + timedelta(minutes=settings.OTP_EXPIRY_MINUTES)
+        user.otp_expires_at = expiry.isoformat()
+        user.otp_purpose = "email_verification"
+        user.otp_attempts = 0
+        user.otp_created_at = now.isoformat()
+        await self.db.commit()
+
+        await send_otp_email(to_email=user.email, otp=otp, purpose="account_verification")
+        log.info(f"Email verification OTP sent for user_id={user.id}")
+
+    async def confirm_email_verification(self, email: str, otp: str) -> bool:
+        await self.verify_otp(
+            VerifyOtpRequest(email=email, otp=otp),
+            expected_purpose="email_verification",
+        )
+        return True
 
     async def reset_password(self, req: ResetPasswordRequest) -> None:
         payload = decode_access_token(req.reset_grant)

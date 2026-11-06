@@ -24,12 +24,17 @@ from app.schemas.auth import (
     RegisterResponse,
     RegisterStudentRequest,
     RegisterTeacherRequest,
+    ResendOtpRequest,
+    ResendOtpResponse,
     ResetPasswordRequest,
     StudentProfileResponse,
     TeacherProfileResponse,
     TokenResponse,
     UpdateStudentProfileRequest,
     UpdateTeacherProfileRequest,
+    VerifyEmailConfirmRequest,
+    VerifyEmailRequest,
+    VerifyEmailResponse,
     VerifyOtpRequest,
     VerifyOtpResponse,
 )
@@ -160,6 +165,77 @@ async def reset_password(
     service = AuthService(db)
     await service.reset_password(req)
     return {"message": "Password has been reset successfully. Please log in with your new password."}
+
+
+# ── Aliases & Endpoints matching Section 8 Specification ─────────────────────
+
+@router.post("/password/forgot", response_model=ForgotPasswordResponse)
+async def password_forgot(
+    req: ForgotPasswordRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    return await forgot_password(req, request, db)
+
+
+@router.post("/password/reset/verify", response_model=VerifyOtpResponse)
+async def password_reset_verify(
+    req: VerifyOtpRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    return await verify_otp(req, request, db)
+
+
+@router.post("/password/reset/complete", status_code=status.HTTP_200_OK)
+async def password_reset_complete(
+    req: ResetPasswordRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    return await reset_password(req, db)
+
+
+@router.post("/verify-email/request", status_code=status.HTTP_200_OK)
+async def request_email_verification(
+    req: VerifyEmailRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    _check_rate_limit(request, f"req_verify:{req.email}", max_attempts=5, window=300)
+    service = AuthService(db)
+    await service.request_email_verification(req.email)
+    return {"message": "If this account is unverified, a verification code has been sent."}
+
+
+@router.post("/verify-email/confirm", response_model=VerifyEmailResponse, status_code=status.HTTP_200_OK)
+async def confirm_email_verification(
+    req: VerifyEmailConfirmRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    _check_rate_limit(request, f"confirm_verify:{req.email}", max_attempts=5, window=300)
+    service = AuthService(db)
+    await service.confirm_email_verification(req.email, req.otp)
+    return VerifyEmailResponse(
+        message="Email successfully verified.",
+        email=req.email,
+        is_verified=True,
+    )
+
+
+@router.post("/otp/resend", response_model=ResendOtpResponse, status_code=status.HTTP_200_OK)
+async def resend_otp(
+    req: ResendOtpRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    _check_rate_limit(request, f"resend_otp:{req.email}", max_attempts=5, window=300)
+    service = AuthService(db)
+    cooldown = await service.resend_otp(req.email, req.purpose)
+    return ResendOtpResponse(
+        message="A new verification code has been sent if the account exists.",
+        cooldown_seconds=cooldown,
+    )
 
 
 @router.post("/change-password", status_code=status.HTTP_200_OK)

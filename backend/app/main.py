@@ -163,7 +163,13 @@ def create_app() -> FastAPI:
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
     app.add_exception_handler(Exception, unhandled_exception_handler)
 
+    # ── Health & Ping ─────────────────────────────────────────────────────────
+    @app.get("/health", summary="Top-level health check")
+    async def root_health():
+        return {"status": "ok", "app": "Tempest Progress Tracker", "env": settings.APP_ENV}
+
     # ── Routers ───────────────────────────────────────────────────────────────
+    app.include_router(health.router)  # /health/live, /health/ready
     app.include_router(health.router, prefix=settings.API_V1_PREFIX)
     app.include_router(auth.router, prefix=settings.API_V1_PREFIX)
     app.include_router(class_group.router, prefix=settings.API_V1_PREFIX)

@@ -134,6 +134,51 @@ class VerifyOtpResponse(BaseModel):
     reset_grant: str
 
 
+class VerifyEmailRequest(BaseModel):
+    email: EmailStr
+
+    @field_validator("email")
+    @classmethod
+    def normalise_email(cls, v: str) -> str:
+        return v.strip().lower()
+
+
+class VerifyEmailConfirmRequest(BaseModel):
+    email: EmailStr
+    otp: str = Field(..., min_length=6, max_length=6)
+
+    @field_validator("email")
+    @classmethod
+    def normalise_email(cls, v: str) -> str:
+        return v.strip().lower()
+
+    @field_validator("otp")
+    @classmethod
+    def clean_otp(cls, v: str) -> str:
+        return v.strip()
+
+
+class VerifyEmailResponse(BaseModel):
+    message: str
+    email: str
+    is_verified: bool
+
+
+class ResendOtpRequest(BaseModel):
+    email: EmailStr
+    purpose: str = Field("password_reset", description="Purpose: password_reset or email_verification")
+
+    @field_validator("email")
+    @classmethod
+    def normalise_email(cls, v: str) -> str:
+        return v.strip().lower()
+
+
+class ResendOtpResponse(BaseModel):
+    message: str
+    cooldown_seconds: int
+
+
 class ResetPasswordRequest(BaseModel):
     reset_grant: str
     new_password: str = Field(..., min_length=8)
@@ -145,6 +190,11 @@ class ResetPasswordRequest(BaseModel):
         if "new_password" in info.data and v != info.data["new_password"]:
             raise ValueError("Passwords do not match.")
         return v
+
+
+# Aliases for Section 8 specification
+PasswordResetVerifyRequest = VerifyOtpRequest
+PasswordResetCompleteRequest = ResetPasswordRequest
 
 
 class ChangePasswordRequest(BaseModel):
