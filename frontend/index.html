@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Tempest Progress Tracker</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap">
+<link rel="stylesheet" href="/src/dashboard.css">
 <style>
 /* Layout: an open book on a mist-blue ground. Five spreads inside one stack of pages: sign in, register (student | teacher), forgot (email | send OTP), verify code (code | inbox help), new password (fields | continue). On phones each spread becomes one stacked card. */
 :root {
@@ -524,6 +525,7 @@ button:focus-visible, .check input:focus-visible { outline: 3px solid var(--gold
   </button>
   <button type="button" class="ctl" id="ctl">Skip intro</button>
 </main>
+<div id="app-dashboard" class="dash-stage" hidden></div>
 
 <div id="pool" hidden>
 

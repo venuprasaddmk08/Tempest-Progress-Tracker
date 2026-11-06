@@ -6,6 +6,7 @@
  * role management, theme switching, and accessible feedback.
  */
 import { api } from './api.js';
+import { initDashboard } from './dashboard.js';
 
 (function () {
   var $ = function (id) { return document.getElementById(id); };
@@ -264,14 +265,21 @@ import { api } from './api.js';
       authState.user = data;
 
       loginStatus.className = 'status is-success';
-      loginStatus.innerHTML = `Signed in as <strong>${escapeHtml(data.full_name)}</strong> (${escapeHtml(data.public_id)}). Role: ${escapeHtml(data.role)}.`;
+      loginStatus.innerHTML = `Signed in as <strong>${escapeHtml(data.full_name)}</strong> (${escapeHtml(data.public_id)}). Role: ${escapeHtml(data.role)}. Opening your dashboard…`;
       goLabel.textContent = 'Signed in';
 
-      // Store in session storage
+      // Store in session storage & local storage
       try {
+        localStorage.setItem('tempest_access_token', data.access_token);
+        localStorage.setItem('tempest_refresh_token', data.refresh_token);
+        localStorage.setItem('tempest_user', JSON.stringify(data));
         sessionStorage.setItem('tempest_token', data.access_token);
         sessionStorage.setItem('tempest_user', JSON.stringify(data));
       } catch (e) {}
+
+      setTimeout(function () {
+        initDashboard(data.access_token, data);
+      }, 700);
 
     } catch (err) {
       if (err.status === 403 && (err.message || '').includes('verification required')) {
@@ -770,13 +778,40 @@ import { api } from './api.js';
       .replace(/'/g, '&#039;');
   }
 
-  /* ---------- Initialization ---------- */
-  build();
-  if (reduce) {
-    setPhase('done');
-  } else {
-    setPhase('intro');
-    timer = setTimeout(function () { setPhase('done'); }, INTRO_MS);
-  }
+  /* ---------- Auto-resume Authenticated Dashboard Session ---------- */
+  (async function checkExistingAuth() {
+    var storedToken = null;
+    var storedUser = null;
+    try {
+      storedToken = localStorage.getItem('tempest_access_token') || sessionStorage.getItem('tempest_token');
+      var uStr = localStorage.getItem('tempest_user') || sessionStorage.getItem('tempest_user');
+      if (uStr) storedUser = JSON.parse(uStr);
+    } catch (e) {}
+
+    if (storedToken) {
+      try {
+        var profile = await api.getMe(storedToken);
+        var combinedUser = Object.assign({}, storedUser || {}, profile);
+        initDashboard(storedToken, combinedUser);
+        return;
+      } catch (err) {
+        // Token expired or invalid
+        try {
+          localStorage.removeItem('tempest_access_token');
+          localStorage.removeItem('tempest_user');
+          sessionStorage.removeItem('tempest_token');
+          sessionStorage.removeItem('tempest_user');
+        } catch (e) {}
+      }
+    }
+
+    build();
+    if (reduce) {
+      setPhase('done');
+    } else {
+      setPhase('intro');
+      timer = setTimeout(function () { setPhase('done'); }, INTRO_MS);
+    }
+  })();
 })();
 

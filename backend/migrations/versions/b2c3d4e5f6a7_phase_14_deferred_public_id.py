@@ -38,3 +38,4 @@ def downgrade() -> None:
         batch_op.alter_column('public_id',
                               existing_type=sa.String(length=8),
                               nullable=False)
+

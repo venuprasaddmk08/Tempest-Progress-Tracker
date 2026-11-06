@@ -1,0 +1,1057 @@
+/**
+ * frontend/src/dashboard.css
+ * ──────────────────────────
+ * Open-Book Student Dashboard for Tempest Progress Tracker.
+ * Employs the authoritative Tempest design language from tempest-login(11)(4).html:
+ * Two-page open book with central spine, warm cream paper, navy cover, gold accents,
+ * Newsreader serif headings, and Instrument Sans body text.
+ */
+
+/* ── Container & Stage ──────────────────────────────────────────────────────── */
+.dash-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100svh;
+  padding: 24px 16px;
+  box-sizing: border-box;
+  position: relative;
+  z-index: 2;
+  font-family: var(--body);
+  color: var(--ink);
+}
+
+.dash-stage[hidden] {
+  display: none !important;
+}
+
+/* ── Outer Book Wrapper & 3D Cover ─────────────────────────────────────────── */
+.dash-book-wrap {
+  position: relative;
+  display: flex;
+  width: 100%;
+  max-width: 1360px;
+  min-height: 840px;
+  background: var(--cover);
+  border-radius: 20px;
+  padding: 16px 18px 18px 58px; /* Extra left padding for side tabs */
+  box-shadow:
+    0 24px 60px rgba(15, 23, 42, 0.45),
+    0 12px 24px rgba(0, 0, 0, 0.25),
+    inset 0 1px 1px rgba(255, 255, 255, 0.15),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.5);
+  box-sizing: border-box;
+  transition: all 0.3s ease;
+}
+
+/* ── Side Navigation Book Tabs ─────────────────────────────────────────────── */
+.dash-tabs-bar {
+  position: absolute;
+  top: 40px;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 10;
+}
+
+.dash-tab-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px 12px 12px;
+  background: var(--cover-hi);
+  color: var(--tab);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-right: none;
+  border-radius: 8px 0 0 8px;
+  font-family: var(--body);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  position: relative;
+  text-decoration: none;
+}
+
+.dash-tab-btn:hover {
+  background: var(--btn-hover);
+  color: #FFFFFF;
+  transform: translateX(-4px);
+}
+
+.dash-tab-btn.is-active {
+  background: var(--gold);
+  color: var(--cover-lo);
+  font-weight: 600;
+  box-shadow: -4px 2px 12px rgba(240, 180, 69, 0.35);
+  transform: translateX(-6px);
+}
+
+.dash-tab-btn svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.dash-tab-label {
+  display: none; /* Icon-only on collapsed tab strip, shown on hover or wide views */
+}
+
+/* ── The Two-Page Book ─────────────────────────────────────────────────────── */
+.dash-book {
+  position: relative;
+  display: flex;
+  flex: 1;
+  background: var(--paper);
+  border-radius: 12px;
+  box-shadow:
+    0 0 0 1px var(--paper-edge),
+    0 6px 18px rgba(0, 0, 0, 0.18),
+    inset 0 0 40px rgba(0, 0, 0, 0.03);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+/* Visible central spine with 3D depth and shadow */
+.dash-spine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 44px;
+  transform: translateX(-50%);
+  background: linear-gradient(
+    90deg,
+    rgba(31, 42, 68, 0.16) 0%,
+    rgba(31, 42, 68, 0.04) 35%,
+    rgba(255, 255, 255, 0.25) 50%,
+    rgba(31, 42, 68, 0.04) 65%,
+    rgba(31, 42, 68, 0.16) 100%
+  );
+  box-shadow:
+    inset 2px 0 6px rgba(0, 0, 0, 0.08),
+    inset -2px 0 6px rgba(0, 0, 0, 0.08);
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* ── Left & Right Pages ────────────────────────────────────────────────────── */
+.dash-page {
+  flex: 1;
+  width: 50%;
+  padding: 28px 36px 32px 36px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  max-height: 820px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--tab) transparent;
+}
+
+.dash-page::-webkit-scrollbar {
+  width: 6px;
+}
+.dash-page::-webkit-scrollbar-thumb {
+  background: var(--tab);
+  border-radius: 4px;
+}
+
+.dash-page-left {
+  padding-right: 36px;
+  border-right: 1px solid var(--paper-edge);
+}
+
+.dash-page-right {
+  padding-left: 36px;
+}
+
+/* ── Top Header on Left Page ───────────────────────────────────────────────── */
+.dash-header-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 22px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.dash-avatar {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--cover-hi), var(--cover));
+  border: 2px solid var(--gold);
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--display);
+  font-size: 20px;
+  font-weight: 600;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+  flex-shrink: 0;
+}
+
+.dash-greeting-wrap {
+  flex: 1;
+}
+
+.dash-greeting {
+  font-family: var(--display);
+  font-size: 26px;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 0 0 2px 0;
+  line-height: 1.15;
+}
+
+.dash-subtext {
+  font-size: 13px;
+  color: var(--ink-soft);
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dash-id-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  background: var(--tint);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  font-weight: 600;
+  color: var(--ink);
+  font-size: 11px;
+  letter-spacing: 0.5px;
+}
+
+/* ── Top Header Controls on Right Page ─────────────────────────────────────── */
+.dash-header-right {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 22px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--rule);
+  gap: 12px;
+}
+
+.dash-date-badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--body);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
+.dash-date-badge svg {
+  color: var(--gold-deep);
+}
+
+.dash-actions-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dash-icon-btn {
+  background: var(--tint);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  position: relative;
+  transition: all 0.2s ease;
+}
+
+.dash-icon-btn:hover {
+  background: var(--note);
+  border-color: var(--tab);
+  transform: translateY(-1px);
+}
+
+.dash-badge-count {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  background: var(--danger);
+  color: #FFFFFF;
+  font-size: 10px;
+  font-weight: 700;
+  min-width: 16px;
+  height: 16px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+}
+
+.dash-btn-logout {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  background: var(--tint);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.dash-btn-logout:hover {
+  background: var(--danger);
+  color: #FFFFFF;
+  border-color: var(--danger);
+}
+
+/* ── Cards & Section Layout ────────────────────────────────────────────────── */
+.dash-card {
+  background: var(--field);
+  border: 1.5px solid var(--paper-edge);
+  border-radius: 12px;
+  padding: 18px 20px;
+  margin-bottom: 18px;
+  position: relative;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.03);
+  transition: border-color 0.2s ease;
+}
+
+.dash-card:hover {
+  border-color: var(--field-line);
+}
+
+.dash-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.dash-card-title {
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dash-card-title svg {
+  color: var(--gold-deep);
+  width: 18px;
+  height: 18px;
+}
+
+.dash-card-subtitle {
+  font-size: 12px;
+  color: var(--ink-soft);
+  margin: 2px 0 0 0;
+}
+
+/* ── Card 1: Attendance Overview ───────────────────────────────────────────── */
+.dash-attendance-body {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.dash-gauge-wrap {
+  position: relative;
+  width: 100px;
+  height: 100px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dash-gauge-svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.dash-gauge-bg {
+  fill: none;
+  stroke: var(--paper-edge);
+  stroke-width: 8;
+}
+
+.dash-gauge-val {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 8;
+  stroke-linecap: round;
+  transition: stroke-dasharray 0.8s ease;
+}
+
+.dash-gauge-center {
+  position: absolute;
+  text-align: center;
+}
+
+.dash-gauge-pct {
+  font-family: var(--display);
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1;
+}
+
+.dash-gauge-lbl {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--ink-soft);
+  margin-top: 2px;
+}
+
+.dash-attendance-details {
+  flex: 1;
+}
+
+.dash-stats-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.dash-stat-pill {
+  background: var(--tint);
+  border: 1px solid var(--rule);
+  padding: 8px 10px;
+  border-radius: 8px;
+  text-align: center;
+}
+
+.dash-stat-pill-num {
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1;
+}
+
+.dash-stat-pill-lbl {
+  font-size: 10px;
+  color: var(--ink-soft);
+  margin-top: 3px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+.dash-threshold-alert {
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dash-threshold-alert.is-safe {
+  background: rgba(46, 125, 50, 0.1);
+  color: #2E7D32;
+  border: 1px solid rgba(46, 125, 50, 0.25);
+}
+
+.dash-threshold-alert.is-warning {
+  background: rgba(185, 116, 15, 0.12);
+  color: var(--gold-deep);
+  border: 1px solid rgba(185, 116, 15, 0.3);
+}
+
+/* ── Subject-Wise Progress List ────────────────────────────────────────────── */
+.dash-subject-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.dash-subject-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dash-subject-header {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.dash-subject-bar-bg {
+  width: 100%;
+  height: 6px;
+  background: var(--paper-edge);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.dash-subject-bar-fill {
+  height: 100%;
+  background: var(--btn);
+  border-radius: 3px;
+  transition: width 0.6s ease;
+}
+
+.dash-subject-bar-fill.is-warning {
+  background: var(--gold-deep);
+}
+
+/* ── Productivity & Goals ──────────────────────────────────────────────────── */
+.dash-goal-input-wrap {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.dash-goal-input {
+  flex: 1;
+  padding: 8px 12px;
+  border: 1px solid var(--field-line);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 13px;
+}
+
+.dash-goal-input:focus {
+  outline: none;
+  border-color: var(--btn);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.dash-goal-add-btn {
+  padding: 8px 14px;
+  background: var(--btn);
+  color: var(--btn-fg);
+  border: none;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease;
+  white-space: nowrap;
+}
+
+.dash-goal-add-btn:hover {
+  background: var(--btn-hover);
+}
+
+.dash-goal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 140px;
+  overflow-y: auto;
+}
+
+.dash-goal-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--tint);
+  transition: background 0.15s ease;
+}
+
+.dash-goal-item:hover {
+  background: var(--note);
+}
+
+.dash-goal-cb {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+  accent-color: var(--gold);
+}
+
+.dash-goal-text {
+  font-size: 13px;
+  color: var(--ink);
+  flex: 1;
+}
+
+.dash-goal-item.is-done .dash-goal-text {
+  text-decoration: line-through;
+  color: var(--ink-soft);
+}
+
+/* ── Assignments & Tasks List ──────────────────────────────────────────────── */
+.dash-assign-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dash-assign-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  background: var(--tint);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+
+.dash-assign-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dash-assign-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.dash-assign-meta {
+  font-size: 11px;
+  color: var(--ink-soft);
+  display: flex;
+  gap: 8px;
+}
+
+.dash-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.dash-badge-pending {
+  background: rgba(240, 180, 69, 0.18);
+  color: var(--gold-deep);
+  border: 1px solid rgba(240, 180, 69, 0.4);
+}
+
+.dash-badge-submitted {
+  background: rgba(46, 125, 50, 0.12);
+  color: #2E7D32;
+  border: 1px solid rgba(46, 125, 50, 0.25);
+}
+
+.dash-badge-overdue {
+  background: rgba(163, 54, 43, 0.12);
+  color: var(--danger);
+  border: 1px solid rgba(163, 54, 43, 0.25);
+}
+
+/* ── Right Page: Timetable & Planner Spread ────────────────────────────────── */
+.dash-planner-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.dash-day-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dash-day-nav-btn {
+  background: var(--tint);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--ink);
+}
+
+.dash-day-nav-btn:hover {
+  background: var(--tab);
+  color: #FFFFFF;
+}
+
+.dash-day-nav-title {
+  font-family: var(--display);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* Weekday ribbon strip */
+.dash-week-ribbon {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.dash-week-day {
+  text-align: center;
+  padding: 6px 2px;
+  border-radius: 8px;
+  background: var(--tint);
+  font-size: 11px;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.dash-week-day:hover {
+  background: var(--note);
+}
+
+.dash-week-day.is-today {
+  background: var(--cover);
+  color: #FFFFFF;
+  font-weight: 600;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+}
+
+.dash-week-day.is-today .dash-week-num {
+  color: var(--gold);
+}
+
+.dash-week-name {
+  text-transform: uppercase;
+  font-size: 9px;
+  letter-spacing: 0.5px;
+}
+
+.dash-week-num {
+  font-family: var(--display);
+  font-size: 14px;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+/* Timetable timeline periods list */
+.dash-periods-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 310px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.dash-period-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  border-radius: 8px;
+  position: relative;
+  transition: all 0.2s ease;
+}
+
+.dash-period-card:hover {
+  border-color: var(--tab);
+  transform: translateX(2px);
+}
+
+.dash-period-card.is-current {
+  border: 1.5px solid var(--gold);
+  background: rgba(240, 180, 69, 0.08);
+  box-shadow: 0 2px 10px rgba(240, 180, 69, 0.15);
+}
+
+.dash-period-card.is-past {
+  opacity: 0.75;
+}
+
+.dash-period-time {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 60px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.2;
+}
+
+.dash-period-time-end {
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--ink-soft);
+}
+
+.dash-period-bar {
+  width: 3px;
+  height: 32px;
+  border-radius: 2px;
+  background: var(--btn);
+}
+
+.dash-period-card.is-current .dash-period-bar {
+  background: var(--gold);
+}
+
+.dash-period-card.is-past .dash-period-bar {
+  background: var(--paper-edge);
+}
+
+.dash-period-info {
+  flex: 1;
+}
+
+.dash-period-title {
+  font-family: var(--display);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 0 0 2px 0;
+}
+
+.dash-period-meta {
+  font-size: 11px;
+  color: var(--ink-soft);
+  display: flex;
+  gap: 8px;
+}
+
+/* ── Main Events & Deadlines ───────────────────────────────────────────────── */
+.dash-events-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dash-event-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--tint);
+}
+
+.dash-event-date-box {
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  border-radius: 6px;
+  padding: 4px 6px;
+  text-align: center;
+  min-width: 38px;
+}
+
+.dash-event-date-month {
+  font-size: 9px;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.dash-event-date-day {
+  font-family: var(--display);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1;
+}
+
+.dash-event-body {
+  flex: 1;
+}
+
+.dash-event-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.dash-event-desc {
+  font-size: 11px;
+  color: var(--ink-soft);
+  margin-top: 2px;
+}
+
+/* ── Quick Actions Row ─────────────────────────────────────────────────────── */
+.dash-quick-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.dash-action-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--btn);
+  color: var(--btn-fg);
+  border: none;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.dash-action-btn:hover {
+  background: var(--btn-hover);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(31, 42, 68, 0.2);
+}
+
+.dash-action-btn.is-gold {
+  background: var(--gold);
+  color: var(--cover-lo);
+}
+
+.dash-action-btn.is-gold:hover {
+  background: var(--gold-deep);
+  color: #FFFFFF;
+}
+
+/* ── Modals (Leave Request & Study Timer) ───────────────────────────────────── */
+.dash-modal-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(15, 23, 42, 0.6);
+  backdrop-filter: blur(4px);
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.dash-modal-backdrop[hidden] {
+  display: none !important;
+}
+
+.dash-modal-box {
+  width: 100%;
+  max-width: 480px;
+  background: var(--paper);
+  border: 1.5px solid var(--paper-edge);
+  border-radius: 16px;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35);
+  padding: 28px 28px;
+  position: relative;
+  box-sizing: border-box;
+  color: var(--ink);
+}
+
+.dash-modal-title {
+  font-family: var(--display);
+  font-size: 22px;
+  font-weight: 600;
+  margin: 0 0 8px 0;
+}
+
+.dash-modal-desc {
+  font-size: 13px;
+  color: var(--ink-soft);
+  margin: 0 0 20px 0;
+}
+
+.dash-modal-close {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--ink-soft);
+  font-size: 20px;
+}
+
+.dash-modal-close:hover {
+  color: var(--ink);
+}
+
+/* ── Study Timer Dial ──────────────────────────────────────────────────────── */
+.dash-timer-display {
+  font-family: var(--display);
+  font-size: 56px;
+  font-weight: 700;
+  text-align: center;
+  color: var(--ink);
+  margin: 20px 0;
+  letter-spacing: 2px;
+}
+
+.dash-timer-controls {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+
+/* ── Responsive Adaptations ────────────────────────────────────────────────── */
+@media (max-width: 1024px) {
+  .dash-book-wrap {
+    padding-left: 50px;
+  }
+  .dash-page {
+    padding: 20px 24px;
+  }
+}
+
+@media (max-width: 880px) {
+  .dash-book-wrap {
+    padding: 12px;
+    min-height: auto;
+  }
+  .dash-tabs-bar {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+    margin-bottom: 12px;
+  }
+  .dash-tab-btn {
+    border-radius: 8px;
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .dash-book {
+    flex-direction: column;
+  }
+  .dash-spine {
+    display: none;
+  }
+  .dash-page {
+    width: 100%;
+    max-height: none;
+    padding: 20px 16px;
+  }
+  .dash-page-left {
+    border-right: none;
+    border-bottom: 2px solid var(--paper-edge);
+  }
+}
+

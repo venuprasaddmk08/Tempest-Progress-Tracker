@@ -141,6 +141,180 @@ export const api = {
     });
   },
 
+  // Student Dashboard & Analytics
+  getStudentDashboard(token) {
+    return request('/dashboard/student', {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  getTeacherDashboard(token) {
+    return request('/dashboard/teacher', {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  // Timetable
+  getStudentTimetable(token, startDate, days = 7) {
+    const params = new URLSearchParams();
+    if (startDate) params.set('start_date', startDate);
+    params.set('days', String(days));
+    return request(`/timetable/student/upcoming?${params.toString()}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  // Attendance
+  getAttendanceSummary(token) {
+    return request('/attendance/summary', {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  // Assignments
+  getUpcomingAssignments(token) {
+    return request('/assignments/upcoming', {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  togglePersonalAssignmentCompletion(token, assignmentId, isCompleted) {
+    return request(`/assignments/${assignmentId}/complete`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ is_completed: isCompleted }),
+    });
+  },
+
+  // Daily Goals
+  getGoals(token, date) {
+    const endpoint = date ? `/goals?date=${encodeURIComponent(date)}` : '/goals';
+    return request(endpoint, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  createGoal(token, payload) {
+    return request('/goals', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload),
+    });
+  },
+
+  completeGoal(token, goalId) {
+    return request(`/goals/${goalId}/complete`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  reopenGoal(token, goalId) {
+    return request(`/goals/${goalId}/reopen`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  deleteGoal(token, goalId) {
+    return request(`/goals/${goalId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  // Notifications
+  getNotifications(token, limit = 20) {
+    return request(`/notifications?limit=${limit}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  getUnreadCount(token) {
+    return request('/notifications/unread-count', {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  markNotificationRead(token, notificationId) {
+    return request(`/notifications/${notificationId}/read`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  markAllNotificationsRead(token) {
+    return request('/notifications/read-all', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  // Announcements
+  getAnnouncements(token, limit = 10) {
+    return request(`/announcements?limit=${limit}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  // Timer
+  getActiveTimer(token) {
+    return request('/timer/active', {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  startTimer(token) {
+    return request('/timer/start', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  pauseTimer(token) {
+    return request('/timer/pause', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  configureTimer(token, targetDurationMinutes, subject) {
+    return request('/timer/configure', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        target_duration_minutes: targetDurationMinutes,
+        subject: subject || null,
+      }),
+    });
+  },
+
+  // Leaves & Classes
+  getMyClasses(token) {
+    return request('/classes/student/my-classes', {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  submitLeaveRequest(token, payload) {
+    return request('/leaves', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload),
+    });
+  },
+
   // Health
   checkHealth() {
     return request('/health/live', { method: 'GET' });
