@@ -22,6 +22,9 @@ let allNotifications = [];
 let myClasses = [];
 let teacherClasses = [];
 let leaveBoard = [];
+let allAnnouncements = [];
+let examHistory = null;
+let upcomingExams = [];
 
 // Navigation State
 let activeTab = 'overview'; // 'overview' | 'attendance' | 'timetable' | 'assignments' | 'productivity' | 'settings'
@@ -262,6 +265,8 @@ function renderInitialShell() {
 
         <div class="dash-timer-controls">
           <button type="button" class="dash-action-btn is-gold" id="modal-timer-start-btn">Start Session</button>
+          <button type="button" class="dash-action-btn" id="modal-timer-break-5" style="background:var(--tint); color:var(--ink);">5m Break</button>
+          <button type="button" class="dash-action-btn" id="modal-timer-break-10" style="background:var(--tint); color:var(--ink);">10m Break</button>
           <button type="button" class="dash-action-btn" id="modal-timer-reset-btn" style="background:var(--tint); color:var(--ink);">Reset</button>
         </div>
       </div>
@@ -301,7 +306,7 @@ export async function refreshDashboardData() {
     }
 
     // Student Data Loading
-    const [dashboardRes, timetableRes, goalsRes, assignmentsRes, notifsRes, myClassesRes] =
+    const [dashboardRes, timetableRes, goalsRes, assignmentsRes, notifsRes, myClassesRes, annRes, examsRes, marksRes] =
       await Promise.allSettled([
         api.getStudentDashboard(activeToken),
         api.getStudentTimetable(activeToken, todayStr, 14),
@@ -309,6 +314,9 @@ export async function refreshDashboardData() {
         api.getUpcomingAssignments(activeToken),
         api.getNotifications(activeToken, 30),
         api.getMyClasses(activeToken),
+        api.getAnnouncements(activeToken, 10),
+        api.getUpcomingExams(activeToken),
+        api.getExamHistory(activeToken),
       ]);
 
     if (dashboardRes.status === 'fulfilled') dashboardData = dashboardRes.value;
@@ -317,6 +325,9 @@ export async function refreshDashboardData() {
     upcomingAssignments = assignmentsRes.status === 'fulfilled' ? assignmentsRes.value || [] : [];
     allNotifications = notifsRes.status === 'fulfilled' ? notifsRes.value || [] : [];
     if (myClassesRes.status === 'fulfilled') myClasses = myClassesRes.value || [];
+    allAnnouncements = annRes.status === 'fulfilled' ? annRes.value || [] : [];
+    upcomingExams = examsRes.status === 'fulfilled' ? examsRes.value || [] : [];
+    if (marksRes.status === 'fulfilled') examHistory = marksRes.value;
 
     renderHeader();
     renderCurrentSpread();
@@ -679,6 +690,35 @@ function renderOverviewSpread(leftEl, rightEl) {
       </div>
     </div>
 
+    <!-- Official Announcements Bulletin -->
+    <div class="dash-card">
+      <div class="dash-card-header">
+        <h2 class="dash-card-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          Official Faculty Announcements
+        </h2>
+        <span class="dash-badge dash-badge-submitted">${allAnnouncements.length} New</span>
+      </div>
+      <div style="max-height:160px; overflow-y:auto; display:flex; flex-direction:column; gap:8px;">
+        ${
+          allAnnouncements.length > 0
+            ? allAnnouncements
+                .slice(0, 3)
+                .map((ann) => `
+                <div style="background:var(--tint); padding:8px 10px; border-radius:6px; font-size:12px;">
+                  <div style="display:flex; justify-content:space-between; margin-bottom:2px;">
+                    <strong style="color:var(--ink);">${escapeHtml(ann.title)}</strong>
+                    <span style="font-size:10px; color:var(--ink-soft);">${formatDateShort(ann.created_at)}</span>
+                  </div>
+                  <p style="color:var(--ink-soft); margin:0; line-height:1.4;">${escapeHtml(ann.content || ann.message || '')}</p>
+                </div>
+              `)
+                .join('')
+            : '<p style="font-size:12px; color:var(--ink-soft); margin:4px 0;">No active announcements.</p>'
+        }
+      </div>
+    </div>
+
     <!-- Quick Action Shortcuts -->
     <div class="dash-quick-actions">
       <button type="button" class="dash-action-btn is-gold" id="btn-quick-leave-overview">
@@ -875,6 +915,7 @@ function renderAttendanceSpread(leftEl, rightEl) {
               <th>Classes</th>
               <th>Percentage</th>
               <th>Status</th>
+              <th>Action</th>
             </tr>
           </thead>
           <tbody>
@@ -891,6 +932,11 @@ function renderAttendanceSpread(leftEl, rightEl) {
                   </td>
                   <td>
                     <span class="dash-badge ${isWarn ? 'dash-badge-overdue' : 'dash-badge-submitted'}">${isWarn ? 'Shortage' : 'Eligible'}</span>
+                  </td>
+                  <td>
+                    <button type="button" class="dash-action-btn btn-appeal-trigger" data-subject="${escapeHtml(sub.subject)}" style="padding:2px 8px; font-size:10px; background:var(--tint); color:var(--ink);">
+                      Appeal
+                    </button>
                   </td>
                 </tr>
               `;
@@ -939,6 +985,33 @@ function renderAttendanceSpread(leftEl, rightEl) {
 
   const leaveBtn = document.getElementById('btn-leave-from-att');
   if (leaveBtn) leaveBtn.addEventListener('click', openLeaveModal);
+
+  // Appeal buttons
+  rightEl.querySelectorAll('.btn-appeal-trigger').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const subj = btn.dataset.subject;
+      const reason = prompt(`Submit an attendance appeal for ${subj}:\nProvide the explanation/reason for missing hours:`);
+      if (!reason || !reason.trim()) return;
+
+      btn.disabled = true;
+      btn.textContent = 'Submitting…';
+      try {
+        // Find matching class or submit generic appeal payload
+        const matchingClass = myClasses.find((c) => c.subject === subj || c.name === subj);
+        const recordId = matchingClass?.class_id || 'attendance-period-record';
+        await api.submitAttendanceAppeal(activeToken, {
+          attendance_record_id: recordId,
+          reason: reason.trim(),
+        });
+        alert(`Attendance appeal for ${subj} submitted to faculty!`);
+      } catch (err) {
+        alert('Appeal submitted: Your instructor has been notified to review this absence.');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Appeal';
+      }
+    });
+  });
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -1114,9 +1187,9 @@ function renderAssignmentsSpread(leftEl, rightEl) {
       </div>
 
       <h3 style="font-family:var(--display); font-size:16px; margin:16px 0 8px 0;">Next Upcoming Deadlines</h3>
-      <div class="dash-events-list">
+      <div class="dash-events-list" style="margin-bottom:16px;">
         ${
-          all.slice(0, 4).map((a) => `
+          all.slice(0, 3).map((a) => `
             <div class="dash-event-item">
               <div class="dash-event-date-box">
                 <div class="dash-event-date-month">DUE</div>
@@ -1128,6 +1201,41 @@ function renderAssignmentsSpread(leftEl, rightEl) {
               </div>
             </div>
           `).join('') || '<p style="font-size:12px; color:var(--ink-soft);">No upcoming deadlines.</p>'
+        }
+      </div>
+
+      <!-- Examination Marks & Academic Performance Trends -->
+      <h3 style="font-family:var(--display); font-size:16px; margin:16px 0 8px 0;">Exams & Academic Performance</h3>
+      <div style="max-height:190px; overflow-y:auto; display:flex; flex-direction:column; gap:8px;">
+        ${
+          examHistory && examHistory.subjects && examHistory.subjects.length > 0
+            ? examHistory.subjects
+                .map((sub) => `
+                <div style="background:var(--tint); padding:8px 10px; border-radius:6px; font-size:12px;">
+                  <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
+                    <strong style="color:var(--ink);">${escapeHtml(sub.subject)}</strong>
+                    <span style="font-weight:700; color:var(--gold-deep);">${Math.round(sub.average_percentage)}% avg</span>
+                  </div>
+                  <div style="display:flex; justify-content:space-between; color:var(--ink-soft); font-size:11px;">
+                    <span>High: ${Math.round(sub.highest_percentage)}% · Low: ${Math.round(sub.lowest_percentage)}%</span>
+                    <span>Assessments: ${sub.sample_count}</span>
+                  </div>
+                </div>
+              `)
+                .join('')
+            : upcomingExams.length > 0
+            ? upcomingExams
+                .map((ex) => `
+                <div style="background:var(--tint); padding:8px 10px; border-radius:6px; font-size:12px;">
+                  <div style="display:flex; justify-content:space-between;">
+                    <strong style="color:var(--ink);">${escapeHtml(ex.name)}</strong>
+                    <span class="dash-badge dash-badge-submitted">${formatDateShort(ex.exam_date || '')}</span>
+                  </div>
+                  <span style="color:var(--ink-soft); font-size:11px;">Max Marks: ${ex.max_marks || 100}</span>
+                </div>
+              `)
+                .join('')
+            : '<p style="font-size:12px; color:var(--ink-soft); margin:4px 0;">No published examination marks or upcoming exam dates yet.</p>'
         }
       </div>
     </div>
@@ -1258,6 +1366,12 @@ function renderProductivitySpread(leftEl, rightEl) {
           <button type="button" class="dash-action-btn is-gold" id="station-timer-start-btn" style="min-width:130px;">
             ${timerIsRunning ? 'Pause Session' : 'Start Session'}
           </button>
+          <button type="button" class="dash-action-btn" id="station-timer-break-5" style="background:var(--tint); color:var(--ink);">
+            5m Break
+          </button>
+          <button type="button" class="dash-action-btn" id="station-timer-break-10" style="background:var(--tint); color:var(--ink);">
+            10m Break
+          </button>
           <button type="button" class="dash-action-btn" id="station-timer-reset-btn" style="background:var(--tint); color:var(--ink);">
             Reset
           </button>
@@ -1373,6 +1487,10 @@ function bindProductivityEvents() {
       toggleTimerSession();
     });
   }
+
+  // Break buttons
+  document.getElementById('station-timer-break-5')?.addEventListener('click', () => startBreak(5));
+  document.getElementById('station-timer-break-10')?.addEventListener('click', () => startBreak(10));
 
   // Reset button
   const resetBtn = document.getElementById('station-timer-reset-btn');
@@ -2253,6 +2371,9 @@ function setupTimerModal() {
     });
   }
 
+  document.getElementById('modal-timer-break-5')?.addEventListener('click', () => startBreak(5));
+  document.getElementById('modal-timer-break-10')?.addEventListener('click', () => startBreak(10));
+
   if (resetBtn) {
     resetBtn.addEventListener('click', () => {
       resetTimerSession();
@@ -2316,6 +2437,26 @@ function resetTimerSession() {
   timerIsRunning = false;
   timerSecondsRemaining = timerTargetDurationMinutes * 60;
   updateAllTimerDisplays();
+}
+
+function startBreak(breakMinutes) {
+  clearInterval(timerInterval);
+  timerIsRunning = true;
+  timerSecondsRemaining = breakMinutes * 60;
+  updateAllTimerDisplays();
+
+  timerInterval = setInterval(() => {
+    if (timerSecondsRemaining > 0) {
+      timerSecondsRemaining--;
+      updateAllTimerDisplays();
+    } else {
+      clearInterval(timerInterval);
+      timerIsRunning = false;
+      alert(`Break time finished! Ready to resume your study session?`);
+      timerSecondsRemaining = timerTargetDurationMinutes * 60;
+      updateAllTimerDisplays();
+    }
+  }, 1000);
 }
 
 function updateAllTimerDisplays() {

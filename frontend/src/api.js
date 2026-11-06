@@ -355,6 +355,31 @@ export const api = {
     });
   },
 
+  // Exams & Marks
+  getExamHistory(token, studentId) {
+    const endpoint = studentId ? `/marks/history?student_id=${encodeURIComponent(studentId)}` : '/marks/history';
+    return request(endpoint, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  getUpcomingExams(token) {
+    return request('/exams/upcoming', {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  // Attendance Appeals
+  submitAttendanceAppeal(token, payload) {
+    return request('/attendance/appeals', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload),
+    });
+  },
+
   // Health
   checkHealth() {
     return request('/health/live', { method: 'GET' });
