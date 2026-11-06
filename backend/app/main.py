@@ -46,6 +46,7 @@ from app.routers import (
     health,
     leave,
     marks,
+    notifications,
     timer,
     timetable,
     todos,
@@ -152,6 +153,8 @@ def create_app() -> FastAPI:
     app.include_router(timer.router, prefix=settings.API_V1_PREFIX)
     app.include_router(announcements.router, prefix=settings.API_V1_PREFIX)
     app.include_router(dashboard.router, prefix=settings.API_V1_PREFIX)
+    app.include_router(notifications.router, prefix=settings.API_V1_PREFIX)
+    app.include_router(notifications.jobs_router, prefix=settings.API_V1_PREFIX)
 
     return app
 

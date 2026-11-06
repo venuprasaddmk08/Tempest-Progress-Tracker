@@ -19,6 +19,7 @@ from app.models.enums import (  # noqa: F401
     InvitationStatus,
     LeaveStatus,
     NotificationCategory,
+    OutboxStatus,
     TimerStatus,
     TodoPriority,
     TodoStatus,
@@ -63,6 +64,8 @@ from app.models.communication import (  # noqa: F401
     AnnouncementAuditEntry,
     AnnouncementTarget,
     Notification,
+    NotificationPreference,
+    OutboxMessage,
     StudySession,
 )
 from app.models.productivity import (  # noqa: F401

@@ -406,3 +406,69 @@ The source document lists 8 teaching periods and a lunch interval. Even though a
 
 
 
+---
+
+## Phase 10 — Notification Centre, Outbox, and Background Processing
+
+### Overview
+Phase 10 adds a fully persistent in-app notification system with a transactional outbox pattern for reliability, per-user notification preferences, and background job endpoints for outbox processing and reminder scheduling.
+
+### Models Added (`app/models/communication.py`)
+| Model | Table | Purpose |
+|---|---|---|
+| `Notification` (extended) | `notifications` | In-app inbox with `event_key` dedup, `read_at`, `expires_at` |
+| `OutboxMessage` | `notification_outbox` | Transactional outbox for reliable delivery |
+| `NotificationPreference` | `notification_preferences` | Per-user mutable reminder toggles |
+
+### Idempotency via `event_key`
+Every notification carries a **stable, deterministic `event_key`** (e.g. `"reminder:exam:uuid:student:uuid"`). The `notification_outbox` table has a `UNIQUE` constraint on `event_key`, and `notifications` has a composite unique constraint on `(recipient_id, event_key)`. All INSERT paths use **savepoints** (`BEGIN NESTED`) rather than full rollbacks so a duplicate-key collision on one event never discards unrelated session state.
+
+### Outbox Pattern
+1. Business events enqueue an `OutboxMessage` row (`status=queued`).
+2. The outbox sweep (`run_outbox_sweep`) processes eligible rows and creates `Notification` rows idempotently, then marks outbox entries `delivered`.
+3. Failed deliveries are retried up to `max_retries` (default 3); beyond that the row becomes `dead_letter`.
+4. After downtime, running the sweep processes all overdue entries (`scheduled_for <= now`).
+
+### Notification Preference Rules
+| Category | User-mutable? |
+|---|---|
+| `leave`, `attendance`, `invitation`, `appeal`, `system` | **NO** — always delivered |
+| `reminder` (classes, exams, assignments, goals) | YES — controlled by `NotificationPreference` booleans |
+
+### API Endpoints
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/api/v1/notifications` | List inbox (filterable by `is_read`, `category`, pagination) |
+| `GET` | `/api/v1/notifications/unread-count` | Count of unread |
+| `POST` | `/api/v1/notifications/{id}/read` | Mark one as read |
+| `POST` | `/api/v1/notifications/read-all` | Mark all as read |
+| `GET` | `/api/v1/notifications/preferences` | Get user preferences |
+| `PUT` | `/api/v1/notifications/preferences` | Update user preferences |
+| `GET` | `/api/v1/notifications/outbox` | Inspect outbox (teacher/admin) |
+| `POST` | `/api/v1/jobs/notifications/process` | Trigger outbox sweep |
+| `POST` | `/api/v1/jobs/notifications/reminders` | Trigger reminder scheduling |
+
+### Background Jobs
+```bash
+# In production, run these on a schedule (e.g. cron, APScheduler)
+# Outbox sweep — deliver queued notifications
+POST /api/v1/jobs/notifications/process
+
+# Reminder scheduler — enqueue upcoming event reminders
+POST /api/v1/jobs/notifications/reminders
+```
+
+### Reminder Windows
+| Event Type | Window | Preference Flag |
+|---|---|---|
+| Exams | Next 48 h (from today) | `remind_exams` |
+| Assignments | Today → next 24 h | `remind_assignments` |
+| Incomplete daily goals | Today | `remind_goals` |
+
+### Test Coverage (Phase 10)
+5 acceptance tests in `backend/tests/test_notifications.py`:
+1. `test_notification_inbox_and_read_state` — list, unread count, mark read, recipient isolation
+2. `test_notification_category_filters_and_pagination` — category filter, limit/offset pagination
+3. `test_outbox_idempotency_and_deduplication` — double-sweep, verify no duplicate notifications
+4. `test_notification_preferences_protect_critical_events` — muting reminders preserves critical events
+5. `test_reminder_scheduling_for_upcoming_events` — scheduler enqueues ≥ 2 reminders, idempotent on re-run

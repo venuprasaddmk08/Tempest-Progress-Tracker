@@ -74,8 +74,20 @@ class NotificationCategory(str, enum.Enum):
     exam = "exam"
     announcement = "announcement"
     class_invite = "class_invite"
+    invitation = "invitation"
     timetable = "timetable"
+    appeal = "appeal"
+    goals = "goals"
+    reminder = "reminder"
     system = "system"
+
+
+class OutboxStatus(str, enum.Enum):
+    queued = "queued"
+    processing = "processing"
+    delivered = "delivered"
+    failed = "failed"
+    dead_letter = "dead_letter"
 
 
 class AssignmentStatus(str, enum.Enum):
