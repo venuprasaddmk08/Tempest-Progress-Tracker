@@ -20,6 +20,8 @@ let dailyGoals = [];
 let upcomingAssignments = [];
 let allNotifications = [];
 let myClasses = [];
+let teacherClasses = [];
+let leaveBoard = [];
 
 // Navigation State
 let activeTab = 'overview'; // 'overview' | 'attendance' | 'timetable' | 'assignments' | 'productivity' | 'settings'
@@ -53,6 +55,8 @@ function renderInitialShell() {
   const dashStage = document.getElementById('app-dashboard');
   if (!dashStage) return;
 
+  const isTeacher = currentUser?.role === 'teacher';
+
   const now = new Date();
   const dateStr = now.toLocaleDateString('en-GB', {
     weekday: 'long',
@@ -61,6 +65,67 @@ function renderInitialShell() {
     year: 'numeric',
   });
 
+  const svgBook = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`;
+  const svgClock = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`;
+  const svgCal = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`;
+  const svgDoc = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`;
+  const svgTarget = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>`;
+  const svgGear = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`;
+  const svgUsers = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`;
+  const svgLeave = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>`;
+
+  const studentTabs = `
+        <button type="button" class="dash-tab-btn is-active" data-tab="overview" title="Overview & Daily Planner">
+          ${svgBook}
+          <span class="dash-tab-label">Overview</span>
+        </button>
+        <button type="button" class="dash-tab-btn" data-tab="attendance" title="Attendance Records & Compliance">
+          ${svgClock}
+          <span class="dash-tab-label">Attendance</span>
+        </button>
+        <button type="button" class="dash-tab-btn" data-tab="timetable" title="Class Timetable & Schedule">
+          ${svgCal}
+          <span class="dash-tab-label">Timetable</span>
+        </button>
+        <button type="button" class="dash-tab-btn" data-tab="myclasses" title="My Enrolled Classes">
+          ${svgUsers}
+          <span class="dash-tab-label">My Classes</span>
+        </button>
+        <button type="button" class="dash-tab-btn" data-tab="assignments" title="Coursework & Assignments">
+          ${svgDoc}
+          <span class="dash-tab-label">Assignments</span>
+        </button>
+        <button type="button" class="dash-tab-btn" data-tab="productivity" title="Daily Goals & Focus Timer">
+          ${svgTarget}
+          <span class="dash-tab-label">Goals & Timer</span>
+        </button>
+        <button type="button" class="dash-tab-btn" data-tab="settings" title="Notifications & Settings">
+          ${svgGear}
+          <span class="dash-tab-label">Settings</span>
+        </button>`;
+
+  const teacherTabs = `
+        <button type="button" class="dash-tab-btn is-active" data-tab="overview" title="Overview & Performance">
+          ${svgBook}
+          <span class="dash-tab-label">Overview</span>
+        </button>
+        <button type="button" class="dash-tab-btn" data-tab="myclasses" title="Managed Classes">
+          ${svgUsers}
+          <span class="dash-tab-label">My Classes</span>
+        </button>
+        <button type="button" class="dash-tab-btn" data-tab="timetable" title="Teaching Timetable">
+          ${svgCal}
+          <span class="dash-tab-label">Timetable</span>
+        </button>
+        <button type="button" class="dash-tab-btn" data-tab="leaves" title="Leave Review Board">
+          ${svgLeave}
+          <span class="dash-tab-label">Leave Board</span>
+        </button>
+        <button type="button" class="dash-tab-btn" data-tab="settings" title="Notifications & Settings">
+          ${svgGear}
+          <span class="dash-tab-label">Settings</span>
+        </button>`;
+
   dashStage.innerHTML = `
     <div class="dash-book-wrap">
       <!-- Side Navigation Book Tabs -->
@@ -68,30 +133,7 @@ function renderInitialShell() {
         <div class="dash-brand-tab" title="Tempest Progress Tracker" style="display:flex; align-items:center; justify-content:center; padding:4px 6px; margin-bottom:6px;">
           <img src="/favicon.png" alt="Tempest" style="width:28px; height:28px; object-fit:contain; border-radius:6px;" />
         </div>
-        <button type="button" class="dash-tab-btn is-active" data-tab="overview" title="Overview & Daily Planner">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-          <span class="dash-tab-label">Overview</span>
-        </button>
-        <button type="button" class="dash-tab-btn" data-tab="attendance" title="Attendance Records & Compliance">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-          <span class="dash-tab-label">Attendance</span>
-        </button>
-        <button type="button" class="dash-tab-btn" data-tab="timetable" title="Class Timetable & Schedule">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-          <span class="dash-tab-label">Timetable</span>
-        </button>
-        <button type="button" class="dash-tab-btn" data-tab="assignments" title="Coursework & Assignments">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-          <span class="dash-tab-label">Assignments</span>
-        </button>
-        <button type="button" class="dash-tab-btn" data-tab="productivity" title="Daily Goals & Focus Timer">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
-          <span class="dash-tab-label">Goals & Timer</span>
-        </button>
-        <button type="button" class="dash-tab-btn" data-tab="settings" title="Notifications & Settings">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          <span class="dash-tab-label">Settings</span>
-        </button>
+        ${isTeacher ? teacherTabs : studentTabs}
       </nav>
 
       <!-- The Open Book Spread -->
@@ -239,15 +281,19 @@ export async function refreshDashboardData() {
     const isTeacher = currentUser?.role === 'teacher';
 
     if (isTeacher) {
-      const [teacherDashRes, teacherTimetableRes, notifsRes] = await Promise.allSettled([
+      const [teacherDashRes, teacherTimetableRes, notifsRes, teacherClassesRes, leaveBoardRes] = await Promise.allSettled([
         api.getTeacherDashboard(activeToken),
         api.getTeacherTimetable ? api.getTeacherTimetable(activeToken, todayStr, 7) : Promise.resolve([]),
         api.getNotifications(activeToken, 20),
+        api.getTeacherClasses ? api.getTeacherClasses(activeToken) : Promise.resolve([]),
+        api.getLeaveBoard ? api.getLeaveBoard(activeToken) : Promise.resolve([]),
       ]);
 
       if (teacherDashRes.status === 'fulfilled') dashboardData = teacherDashRes.value;
       if (teacherTimetableRes.status === 'fulfilled') currentTimetable = teacherTimetableRes.value || [];
       allNotifications = notifsRes.status === 'fulfilled' ? notifsRes.value || [] : [];
+      if (teacherClassesRes.status === 'fulfilled') teacherClasses = teacherClassesRes.value || [];
+      if (leaveBoardRes.status === 'fulfilled') leaveBoard = leaveBoardRes.value || [];
 
       renderHeader();
       renderCurrentSpread();
@@ -312,9 +358,16 @@ function renderHeader() {
   if (publicIdEl) publicIdEl.textContent = `ID: ${currentUser?.public_id || 'S------'}`;
 
   if (metaInfoEl) {
-    const dept = currentUser?.department || 'Academics';
-    const year = currentUser?.year_of_study ? `Year ${currentUser.year_of_study}` : 'Undergraduate';
-    metaInfoEl.textContent = `${dept} · ${year}`;
+    const isTeacher = currentUser?.role === 'teacher';
+    if (isTeacher) {
+      const dept = currentUser?.department || 'Faculty';
+      const desig = currentUser?.designation || 'Instructor';
+      metaInfoEl.textContent = `${dept} · ${desig}`;
+    } else {
+      const dept = currentUser?.department || 'Academics';
+      const year = currentUser?.year_of_study ? `Year ${currentUser.year_of_study}` : 'Undergraduate';
+      metaInfoEl.textContent = `${dept} · ${year}`;
+    }
   }
 
   // Unread notifications count
@@ -342,27 +395,53 @@ function renderCurrentSpread() {
   leftContent.classList.add('is-switching');
   rightContent.classList.add('is-switching');
 
+  const isTeacher = currentUser?.role === 'teacher';
+
   setTimeout(() => {
-    switch (activeTab) {
-      case 'attendance':
-        renderAttendanceSpread(leftContent, rightContent);
-        break;
-      case 'timetable':
-        renderTimetableSpread(leftContent, rightContent);
-        break;
-      case 'assignments':
-        renderAssignmentsSpread(leftContent, rightContent);
-        break;
-      case 'productivity':
-        renderProductivitySpread(leftContent, rightContent);
-        break;
-      case 'settings':
-        renderSettingsSpread(leftContent, rightContent);
-        break;
-      case 'overview':
-      default:
-        renderOverviewSpread(leftContent, rightContent);
-        break;
+    if (isTeacher) {
+      switch (activeTab) {
+        case 'myclasses':
+          renderTeacherClassesSpread(leftContent, rightContent);
+          break;
+        case 'timetable':
+          renderTeacherTimetableSpread(leftContent, rightContent);
+          break;
+        case 'leaves':
+          renderTeacherLeavesSpread(leftContent, rightContent);
+          break;
+        case 'settings':
+          renderSettingsSpread(leftContent, rightContent);
+          break;
+        case 'overview':
+        default:
+          renderTeacherOverviewSpread(leftContent, rightContent);
+          break;
+      }
+    } else {
+      switch (activeTab) {
+        case 'attendance':
+          renderAttendanceSpread(leftContent, rightContent);
+          break;
+        case 'timetable':
+          renderTimetableSpread(leftContent, rightContent);
+          break;
+        case 'myclasses':
+          renderStudentClassesSpread(leftContent, rightContent);
+          break;
+        case 'assignments':
+          renderAssignmentsSpread(leftContent, rightContent);
+          break;
+        case 'productivity':
+          renderProductivitySpread(leftContent, rightContent);
+          break;
+        case 'settings':
+          renderSettingsSpread(leftContent, rightContent);
+          break;
+        case 'overview':
+        default:
+          renderOverviewSpread(leftContent, rightContent);
+          break;
+      }
     }
 
     leftContent.classList.remove('is-switching');
@@ -1356,18 +1435,22 @@ function renderSettingsSpread(leftEl, rightEl) {
   `;
 
   // Right Page: Profile & Identity
-  const fullName = currentUser?.full_name || 'Student';
-  const pubId = currentUser?.public_id || 'S------';
-  const email = currentUser?.email || 'student@tempest.edu';
-  const dept = currentUser?.department || 'Computer Science & Engineering';
-  const year = currentUser?.year_of_study ? `Year ${currentUser.year_of_study}` : 'Undergraduate';
+  const fullName = currentUser?.full_name || (isTeacher ? 'Teacher' : 'Student');
+  const pubId = currentUser?.public_id || (isTeacher ? 'T------' : 'S------');
+  const email = currentUser?.email || (isTeacher ? 'teacher@tempest.edu' : 'student@tempest.edu');
+  const dept = currentUser?.department || 'Academic Department';
+  const roleLabel = isTeacher ? 'Teacher / Faculty' : 'Student';
+  const secondaryLabel = isTeacher ? 'Designation' : 'Year of Study';
+  const secondaryVal = isTeacher
+    ? (currentUser?.designation || 'Faculty Member')
+    : (currentUser?.year_of_study ? `Year ${currentUser.year_of_study}` : 'Undergraduate');
 
   rightEl.innerHTML = `
     <div class="dash-card">
       <div class="dash-card-header">
         <h2 class="dash-card-title">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          Student Profile & Identity
+          ${isTeacher ? 'Teacher' : 'Student'} Profile & Identity
         </h2>
       </div>
 
@@ -1375,6 +1458,10 @@ function renderSettingsSpread(leftEl, rightEl) {
         <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--rule);">
           <span style="color:var(--ink-soft); font-size:13px;">Full Name</span>
           <span style="font-weight:600; color:var(--ink); font-size:13px;">${escapeHtml(fullName)}</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--rule);">
+          <span style="color:var(--ink-soft); font-size:13px;">Role</span>
+          <span style="font-weight:600; color:var(--gold-deep); font-size:13px;">${roleLabel}</span>
         </div>
         <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--rule);">
           <span style="color:var(--ink-soft); font-size:13px;">Public ID</span>
@@ -1389,8 +1476,8 @@ function renderSettingsSpread(leftEl, rightEl) {
           <span style="font-weight:600; color:var(--ink); font-size:13px;">${escapeHtml(dept)}</span>
         </div>
         <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--rule);">
-          <span style="color:var(--ink-soft); font-size:13px;">Year of Study</span>
-          <span style="font-weight:600; color:var(--ink); font-size:13px;">${escapeHtml(year)}</span>
+          <span style="color:var(--ink-soft); font-size:13px;">${secondaryLabel}</span>
+          <span style="font-weight:600; color:var(--ink); font-size:13px;">${escapeHtml(secondaryVal)}</span>
         </div>
       </div>
 
@@ -1464,6 +1551,511 @@ function renderSettingsSpread(leftEl, rightEl) {
       document.getElementById('dash-btn-signout')?.click();
     });
   }
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+   STUDENT: MY ENROLLED CLASSES SPREAD
+   ──────────────────────────────────────────────────────────────────────────── */
+function renderStudentClassesSpread(leftEl, rightEl) {
+  const classes = myClasses || [];
+
+  leftEl.innerHTML = `
+    <div class="dash-card">
+      <div class="dash-card-header">
+        <div>
+          <h2 class="dash-card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            My Enrolled Classes
+          </h2>
+          <p class="dash-card-subtitle">Active subject enrollments and assigned faculty</p>
+        </div>
+        <span class="dash-badge dash-badge-submitted">${classes.length} Enrolled</span>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:12px; max-height:480px; overflow-y:auto; padding-right:4px;">
+        ${
+          classes.length > 0
+            ? classes
+                .map((cls) => {
+                  const isActive = cls.is_active;
+                  const isAccepted = cls.membership_status === 'accepted';
+                  return `
+              <div class="dash-assign-item" style="border-left: 3px solid ${isActive ? 'var(--gold)' : 'var(--ink-soft)'}; flex-direction:column; align-items:flex-start; gap:8px;">
+                <div style="display:flex; justify-content:space-between; width:100%; align-items:center;">
+                  <div>
+                    <span style="font-family:var(--display); font-size:16px; font-weight:700; color:var(--ink);">${escapeHtml(cls.name)}</span>
+                    <span style="font-size:12px; color:var(--ink-soft); margin-left:8px;">${escapeHtml(cls.subject || '')}</span>
+                  </div>
+                  <span class="dash-badge ${isActive ? 'dash-badge-submitted' : 'dash-badge-overdue'}">${isActive ? 'Active Class' : 'Inactive'}</span>
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:8px; width:100%; background:var(--tint); padding:8px 10px; border-radius:6px; font-size:12px;">
+                  <div>
+                    <span style="color:var(--ink-soft); display:block; font-size:11px;">Faculty</span>
+                    <strong style="color:var(--ink);">${escapeHtml(cls.teacher_name || 'Assigned Faculty')}</strong>
+                    <span style="color:var(--ink-soft); font-size:10px; display:block;">(${escapeHtml(cls.teacher_public_id || '---')})</span>
+                  </div>
+                  <div>
+                    <span style="color:var(--ink-soft); display:block; font-size:11px;">Section</span>
+                    <strong style="color:var(--ink);">${escapeHtml(cls.section || 'Default')}</strong>
+                  </div>
+                  <div>
+                    <span style="color:var(--ink-soft); display:block; font-size:11px;">Roll Number</span>
+                    <strong style="color:var(--gold-deep); font-weight:700;">#${cls.roll_number ?? '---'}</strong>
+                  </div>
+                  <div>
+                    <span style="color:var(--ink-soft); display:block; font-size:11px;">Status</span>
+                    <strong style="color:var(--ink); text-transform:capitalize;">${escapeHtml(cls.membership_status || 'enrolled')}</strong>
+                  </div>
+                </div>
+              </div>
+            `;
+                })
+                .join('')
+            : `
+            <div style="text-align:center; padding:40px 16px;">
+              <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="color:var(--ink-soft); margin-bottom:12px;"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              <h3 style="font-family:var(--display); font-size:16px; margin-bottom:6px;">No Enrolled Classes</h3>
+              <p style="font-size:13px; color:var(--ink-soft);">You are not currently enrolled in any classes. Request your faculty member or class teacher to invite your student ID <strong>${escapeHtml(currentUser?.public_id || '')}</strong>.</p>
+            </div>
+          `
+        }
+      </div>
+    </div>
+  `;
+
+  // Right Page: Enrollment Overview & Quick Guide
+  rightEl.innerHTML = `
+    <div class="dash-card">
+      <div class="dash-card-header">
+        <div>
+          <h2 class="dash-card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+            Enrollment Guide
+          </h2>
+          <p class="dash-card-subtitle">Class participation & attendance rules</p>
+        </div>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:14px; font-size:13px; line-height:1.6; color:var(--ink);">
+        <div style="background:var(--tint); padding:12px; border-radius:8px;">
+          <h4 style="font-family:var(--display); font-size:14px; margin-bottom:4px; color:var(--ink);">Student ID & Invitations</h4>
+          <p style="color:var(--ink-soft); font-size:12px; margin:0;">
+            Share your Public Student ID <strong>${escapeHtml(currentUser?.public_id || 'S------')}</strong> with your subject instructor to be enrolled in their digital roster.
+          </p>
+        </div>
+
+        <div style="background:var(--tint); padding:12px; border-radius:8px;">
+          <h4 style="font-family:var(--display); font-size:14px; margin-bottom:4px; color:var(--ink);">Statutory 80% Attendance Requirement</h4>
+          <p style="color:var(--ink-soft); font-size:12px; margin:0;">
+            Every enrolled class tracks individual lecture period attendances. You must maintain at least <strong>80% attendance</strong> across every enrolled subject to sit for final semester examinations.
+          </p>
+        </div>
+
+        <div style="background:var(--tint); padding:12px; border-radius:8px;">
+          <h4 style="font-family:var(--display); font-size:14px; margin-bottom:4px; color:var(--ink);">Leave of Absence</h4>
+          <p style="color:var(--ink-soft); font-size:12px; margin:0;">
+            Use the <strong>Apply Leave</strong> button from the overview planner to submit an official absence request for any enrolled class before or during leave periods.
+          </p>
+        </div>
+
+        <div style="margin-top:10px; display:flex; gap:10px;">
+          <button type="button" class="dash-action-btn is-gold" id="btn-classes-leave-apply">
+            Apply Leave for Class
+          </button>
+          <button type="button" class="dash-action-btn" id="btn-classes-att-flip" style="background:var(--btn); color:var(--btn-fg);">
+            View Subject Attendance
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('btn-classes-leave-apply')?.addEventListener('click', openLeaveModal);
+  document.getElementById('btn-classes-att-flip')?.addEventListener('click', () => switchTab('attendance'));
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+   TEACHER SPREADS (Overview, Classes, Timetable, Leave Board)
+   ──────────────────────────────────────────────────────────────────────────── */
+
+function renderTeacherOverviewSpread(leftEl, rightEl) {
+  const data = dashboardData;
+  const classesPerf = data?.classes_performance || [];
+  const agenda = data?.next_7_days_agenda || [];
+
+  const totalClasses = data?.total_classes_count ?? teacherClasses.length;
+  const pendingLeaves = data?.pending_leave_requests_count ?? leaveBoard.filter((l) => l.status === 'pending').length;
+  const pendingGrading = data?.assignments_pending_grading_count ?? 0;
+
+  // Left Page: Overview & Class Attendance Performance
+  leftEl.innerHTML = `
+    <!-- Teacher Metrics Banner -->
+    <div class="dash-card">
+      <div class="dash-card-header">
+        <div>
+          <h2 class="dash-card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            Faculty Overview
+          </h2>
+          <p class="dash-card-subtitle">Real-time attendance & classroom health analytics</p>
+        </div>
+        <button type="button" class="dash-action-btn" id="btn-teacher-view-classes" style="padding:4px 10px; font-size:11px; background:var(--tint); color:var(--ink);">Manage Classes &rarr;</button>
+      </div>
+
+      <div class="dash-stats-row" style="margin-bottom:16px;">
+        <div class="dash-stat-pill">
+          <div class="dash-stat-pill-num">${totalClasses}</div>
+          <div class="dash-stat-pill-lbl">Managed Classes</div>
+        </div>
+        <div class="dash-stat-pill">
+          <div class="dash-stat-pill-num" style="color:${pendingLeaves > 0 ? 'var(--gold-deep)' : 'var(--ink)'};">${pendingLeaves}</div>
+          <div class="dash-stat-pill-lbl">Pending Leaves</div>
+        </div>
+        <div class="dash-stat-pill">
+          <div class="dash-stat-pill-num">${pendingGrading}</div>
+          <div class="dash-stat-pill-lbl">Grading Tasks</div>
+        </div>
+      </div>
+
+      <h3 style="font-family:var(--display); font-size:15px; margin:12px 0 8px 0;">Class Performance & Compliance</h3>
+      <div style="max-height:280px; overflow-y:auto;">
+        ${
+          classesPerf.length > 0
+            ? `
+          <table class="dash-data-table">
+            <thead>
+              <tr>
+                <th>Class / Subject</th>
+                <th>Students</th>
+                <th>Avg Att.</th>
+                <th>Below 80%</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${classesPerf
+                .map((cls) => {
+                  const avg = Math.round((cls.average_attendance_percentage || 0) * 10) / 10;
+                  const belowCount = cls.students_below_threshold?.length || 0;
+                  const isWarn = avg < 80;
+                  return `
+                <tr>
+                  <td><strong>${escapeHtml(cls.class_name)}</strong></td>
+                  <td>${cls.total_students}</td>
+                  <td><span style="font-weight:600; color:${isWarn ? 'var(--gold-deep)' : 'var(--ink)'};">${avg}%</span></td>
+                  <td>
+                    ${
+                      belowCount > 0
+                        ? `<span class="dash-badge dash-badge-overdue">${belowCount} at risk</span>`
+                        : `<span class="dash-badge dash-badge-submitted">All ≥ 80%</span>`
+                    }
+                  </td>
+                </tr>
+              `;
+                })
+                .join('')}
+            </tbody>
+          </table>
+        `
+            : '<p style="font-size:13px; color:var(--ink-soft); padding:16px 0;">No active classes found with attendance data.</p>'
+        }
+      </div>
+    </div>
+  `;
+
+  // Right Page: Agenda & Faculty Quick Actions
+  rightEl.innerHTML = `
+    <!-- Next 7 Days Agenda -->
+    <div class="dash-card">
+      <div class="dash-card-header">
+        <div>
+          <h2 class="dash-card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            7-Day Teaching Agenda
+          </h2>
+          <p class="dash-card-subtitle">Upcoming classes, sessions & academic events</p>
+        </div>
+      </div>
+
+      <div class="dash-agenda-list" style="max-height:300px; overflow-y:auto;">
+        ${
+          agenda.length > 0
+            ? agenda
+                .map((item) => {
+                  return `
+              <div class="dash-agenda-item">
+                <div class="dash-agenda-date">
+                  <span class="dash-agenda-day">${escapeHtml(item.day || item.date || 'Class')}</span>
+                  <span class="dash-agenda-time">${escapeHtml(item.time_range || item.time || 'Scheduled')}</span>
+                </div>
+                <div class="dash-agenda-info">
+                  <span class="dash-agenda-title">${escapeHtml(item.class_name || item.title || 'Lecture')}</span>
+                  <span class="dash-agenda-sub">${escapeHtml(item.room ? `Room ${item.room}` : item.subject || '')}</span>
+                </div>
+              </div>
+            `;
+                })
+                .join('')
+            : '<p style="font-size:13px; color:var(--ink-soft); padding:20px 0; text-align:center;">No sessions scheduled for the upcoming 7 days.</p>'
+        }
+      </div>
+    </div>
+
+    <!-- Quick Actions Panel -->
+    <div class="dash-card" style="margin-top:12px;">
+      <div class="dash-card-header">
+        <h3 class="dash-card-title" style="font-size:15px;">Faculty Quick Actions</h3>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="dash-action-btn is-gold" id="btn-teacher-quick-leaves">
+          Review Leaves (${pendingLeaves})
+        </button>
+        <button type="button" class="dash-action-btn" id="btn-teacher-quick-timetable" style="background:var(--btn); color:var(--btn-fg);">
+          View Timetable
+        </button>
+        <button type="button" class="dash-action-btn" id="btn-teacher-quick-sync" style="background:var(--tint); color:var(--ink);">
+          Sync Data
+        </button>
+      </div>
+    </div>
+  `;
+
+  // Bind overview buttons
+  document.getElementById('btn-teacher-view-classes')?.addEventListener('click', () => switchTab('myclasses'));
+  document.getElementById('btn-teacher-quick-leaves')?.addEventListener('click', () => switchTab('leaves'));
+  document.getElementById('btn-teacher-quick-timetable')?.addEventListener('click', () => switchTab('timetable'));
+  document.getElementById('btn-teacher-quick-sync')?.addEventListener('click', refreshDashboardData);
+}
+
+function renderTeacherClassesSpread(leftEl, rightEl) {
+  const classes = teacherClasses || [];
+
+  leftEl.innerHTML = `
+    <div class="dash-card">
+      <div class="dash-card-header">
+        <div>
+          <h2 class="dash-card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            Managed Classes & Groups
+          </h2>
+          <p class="dash-card-subtitle">Active classes under your faculty supervision</p>
+        </div>
+        <span class="dash-badge dash-badge-submitted">${classes.length} Classes</span>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:12px; max-height:480px; overflow-y:auto; padding-right:4px;">
+        ${
+          classes.length > 0
+            ? classes
+                .map((cls) => {
+                  const isActive = cls.is_active;
+                  return `
+              <div class="dash-assign-item" style="border-left: 3px solid ${isActive ? 'var(--gold)' : 'var(--ink-soft)'}; flex-direction:column; align-items:flex-start; gap:8px;">
+                <div style="display:flex; justify-content:space-between; width:100%; align-items:center;">
+                  <div>
+                    <span style="font-family:var(--display); font-size:16px; font-weight:700; color:var(--ink);">${escapeHtml(cls.name)}</span>
+                    <span style="font-size:12px; color:var(--ink-soft); margin-left:8px;">${escapeHtml(cls.subject || '')}</span>
+                  </div>
+                  <span class="dash-badge ${isActive ? 'dash-badge-submitted' : 'dash-badge-overdue'}">${isActive ? 'Active' : 'Archived'}</span>
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:8px; width:100%; background:var(--tint); padding:8px 10px; border-radius:6px; font-size:12px;">
+                  <div>
+                    <span style="color:var(--ink-soft); display:block; font-size:11px;">Enrolled Students</span>
+                    <strong style="color:var(--ink); font-size:13px;">${cls.student_count ?? 0} students</strong>
+                  </div>
+                  <div>
+                    <span style="color:var(--ink-soft); display:block; font-size:11px;">Section</span>
+                    <strong style="color:var(--ink);">${escapeHtml(cls.section || 'General')}</strong>
+                  </div>
+                  <div>
+                    <span style="color:var(--ink-soft); display:block; font-size:11px;">Academic Year</span>
+                    <strong style="color:var(--ink);">${escapeHtml(cls.academic_year || 'Current')}</strong>
+                  </div>
+                  <div>
+                    <span style="color:var(--ink-soft); display:block; font-size:11px;">Ownership</span>
+                    <strong style="color:var(--gold-deep);">${cls.is_owner ? 'Primary Owner' : 'Shared Faculty'}</strong>
+                  </div>
+                </div>
+              </div>
+            `;
+                })
+                .join('')
+            : '<p style="font-size:13px; color:var(--ink-soft); padding:30px 0; text-align:center;">No classes created yet. Use Tempest API or administration console to initialize your classroom groups.</p>'
+        }
+      </div>
+    </div>
+  `;
+
+  // Right Page: Classroom Management Guide
+  rightEl.innerHTML = `
+    <div class="dash-card">
+      <div class="dash-card-header">
+        <div>
+          <h2 class="dash-card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+            Classroom Guidelines
+          </h2>
+          <p class="dash-card-subtitle">Student enrollment and attendance policies</p>
+        </div>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:14px; font-size:13px; line-height:1.6; color:var(--ink);">
+        <div style="background:var(--tint); padding:12px; border-radius:8px;">
+          <h4 style="font-family:var(--display); font-size:14px; margin-bottom:4px; color:var(--ink);">Enrolling Students</h4>
+          <p style="color:var(--ink-soft); font-size:12px; margin:0;">
+            Students can be invited to your classes using their Public ID (e.g. <code>S000001</code>) or registered institutional email address.
+          </p>
+        </div>
+
+        <div style="background:var(--tint); padding:12px; border-radius:8px;">
+          <h4 style="font-family:var(--display); font-size:14px; margin-bottom:4px; color:var(--ink);">Attendance Verification</h4>
+          <p style="color:var(--ink-soft); font-size:12px; margin:0;">
+            Period attendance records are verified against student rosters. All attendance changes update the student's 80% statutory threshold compliance in real-time.
+          </p>
+        </div>
+
+        <div style="background:var(--tint); padding:12px; border-radius:8px;">
+          <h4 style="font-family:var(--display); font-size:14px; margin-bottom:4px; color:var(--ink);">Leave Review Window</h4>
+          <p style="color:var(--ink-soft); font-size:12px; margin:0;">
+            Submitted student leave requests are placed on your Leave Board with an automatic 10-hour decision window before review expires.
+          </p>
+        </div>
+
+        <div style="margin-top:10px; display:flex; gap:10px;">
+          <button type="button" class="dash-action-btn is-gold" id="btn-classes-to-leaves">
+            Go to Leave Board
+          </button>
+          <button type="button" class="dash-action-btn" id="btn-classes-to-tt" style="background:var(--btn); color:var(--btn-fg);">
+            Teaching Timetable
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('btn-classes-to-leaves')?.addEventListener('click', () => switchTab('leaves'));
+  document.getElementById('btn-classes-to-tt')?.addEventListener('click', () => switchTab('timetable'));
+}
+
+function renderTeacherTimetableSpread(leftEl, rightEl) {
+  // Reuse timetable spread structure for teachers
+  renderTimetableSpread(leftEl, rightEl);
+}
+
+function renderTeacherLeavesSpread(leftEl, rightEl) {
+  const leaves = leaveBoard || [];
+  const pending = leaves.filter((l) => l.status === 'pending');
+  const decided = leaves.filter((l) => l.status !== 'pending');
+
+  leftEl.innerHTML = `
+    <div class="dash-card">
+      <div class="dash-card-header">
+        <div>
+          <h2 class="dash-card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+            Pending Leave Requests
+          </h2>
+          <p class="dash-card-subtitle">Decisions required within the 10-hour review window</p>
+        </div>
+        <span class="dash-badge ${pending.length > 0 ? 'dash-badge-overdue' : 'dash-badge-submitted'}">${pending.length} Pending</span>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:12px; max-height:480px; overflow-y:auto;">
+        ${
+          pending.length > 0
+            ? pending
+                .map((req) => {
+                  return `
+              <div class="dash-assign-item" data-leave-id="${req.id}" style="flex-direction:column; align-items:flex-start; gap:8px;">
+                <div style="display:flex; justify-content:space-between; width:100%; align-items:center;">
+                  <div>
+                    <span style="font-weight:700; color:var(--ink); font-size:14px;">${escapeHtml(req.student_name)}</span>
+                    <span style="font-size:11px; color:var(--ink-soft); margin-left:6px;">(${escapeHtml(req.student_public_id)})</span>
+                  </div>
+                  <span class="dash-badge dash-badge-overdue">Pending</span>
+                </div>
+                <div style="font-size:12px; color:var(--ink-soft);">
+                  <strong>Class:</strong> ${escapeHtml(req.class_name)} · <strong>Dates:</strong> ${req.start_date} to ${req.end_date}
+                </div>
+                <p style="font-size:12px; color:var(--ink); margin:0; background:var(--tint); padding:6px 10px; border-radius:4px; width:100%;">
+                  "${escapeHtml(req.reason)}"
+                </p>
+                <div style="display:flex; gap:8px; align-self:flex-end; margin-top:4px;">
+                  <button type="button" class="dash-action-btn is-gold btn-leave-action" data-action="approved" data-id="${req.id}" style="padding:4px 10px; font-size:11px;">
+                    Approve
+                  </button>
+                  <button type="button" class="dash-action-btn btn-leave-action" data-action="rejected" data-id="${req.id}" style="padding:4px 10px; font-size:11px; background:var(--danger); color:#FFF;">
+                    Reject
+                  </button>
+                </div>
+              </div>
+            `;
+                })
+                .join('')
+            : '<p style="font-size:13px; color:var(--ink-soft); padding:30px 0; text-align:center;">No pending leave requests at this time.</p>'
+        }
+      </div>
+    </div>
+  `;
+
+  // Right Page: Decided / Past Requests History
+  rightEl.innerHTML = `
+    <div class="dash-card">
+      <div class="dash-card-header">
+        <div>
+          <h2 class="dash-card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            Leave Decision History
+          </h2>
+          <p class="dash-card-subtitle">Approved, rejected, and expired requests</p>
+        </div>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:10px; max-height:480px; overflow-y:auto;">
+        ${
+          decided.length > 0
+            ? decided
+                .map((req) => {
+                  const isAppr = req.status === 'approved';
+                  return `
+              <div class="dash-assign-item" style="padding:8px 12px;">
+                <div class="dash-assign-main">
+                  <span class="dash-assign-title">${escapeHtml(req.student_name)} &mdash; ${escapeHtml(req.class_name)}</span>
+                  <span class="dash-assign-meta">${req.start_date} to ${req.end_date} &middot; ${escapeHtml(req.reason)}</span>
+                </div>
+                <span class="dash-badge ${isAppr ? 'dash-badge-submitted' : 'dash-badge-overdue'}" style="text-transform:capitalize;">${escapeHtml(req.status)}</span>
+              </div>
+            `;
+                })
+                .join('')
+            : '<p style="font-size:13px; color:var(--ink-soft); padding:20px 0; text-align:center;">No past decisions recorded yet.</p>'
+        }
+      </div>
+    </div>
+  `;
+
+  // Bind decision button actions
+  leftEl.querySelectorAll('.btn-leave-action').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.id;
+      const decision = btn.dataset.action;
+      let reason = null;
+      if (decision === 'rejected') {
+        reason = prompt('Please enter a rejection reason (mandatory):');
+        if (!reason || !reason.trim()) {
+          alert('A reason is mandatory when rejecting a leave request.');
+          return;
+        }
+      }
+      btn.disabled = true;
+      try {
+        await api.decideLeave(activeToken, id, decision, reason);
+        await refreshDashboardData();
+      } catch (err) {
+        alert('Failed to submit decision: ' + (err.message || 'Unknown error'));
+        btn.disabled = false;
+      }
+    });
+  });
 }
 
 /* ────────────────────────────────────────────────────────────────────────────

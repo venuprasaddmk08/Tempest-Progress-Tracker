@@ -315,6 +315,38 @@ export const api = {
     });
   },
 
+  getTeacherClasses(token) {
+    return request('/classes', {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  getLeaveBoard(token) {
+    return request('/leaves/board', {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  decideLeave(token, leaveId, decision, reason) {
+    return request(`/leaves/${leaveId}/decision`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ decision, reason: reason || null }),
+    });
+  },
+
+  getTeacherTimetable(token, startDate, days = 7) {
+    const params = new URLSearchParams();
+    if (startDate) params.set('start_date', startDate);
+    params.set('days', String(days));
+    return request(`/timetable/teacher/upcoming?${params.toString()}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
   submitLeaveRequest(token, payload) {
     return request('/leaves', {
       method: 'POST',
