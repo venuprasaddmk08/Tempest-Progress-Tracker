@@ -256,9 +256,16 @@ async def _send_via_brevo(
         "api-key": settings.BREVO_API_KEY,
         "Content-Type": "application/json",
     }
-    from_email = settings.BREVO_FROM_EMAIL or settings.MAIL_FROM or "noreply@tempest.app"
+    import email.utils
+    raw_from = settings.BREVO_FROM_EMAIL or settings.MAIL_FROM or "noreply@tempest.app"
+    sender_name, sender_email = email.utils.parseaddr(raw_from)
+    if not sender_email:
+        sender_email = raw_from
+    if not sender_name:
+        sender_name = "Tempest Progress Tracker"
+
     payload: Dict[str, Any] = {
-        "sender": {"email": from_email, "name": "Tempest Progress Tracker"},
+        "sender": {"email": sender_email, "name": sender_name},
         "to": [{"email": to_email}],
         "subject": subject,
         "textContent": body_text,
@@ -364,21 +371,31 @@ async def send_email(
             None, _send_via_smtp_sync, to_email, subject, body_text, body_html
         )
 
-    # Fallback logic if primary failed
+    # Fallback logic: iterate through all remaining configured providers until one succeeds
     if not success:
+        fallback_providers = []
         if provider != "resend" and has_resend:
-            log.info("Attempting fallback to Resend provider...")
-            success = await _send_via_resend(to_email, subject, body_text, body_html)
-        elif provider != "brevo" and has_brevo:
-            log.info("Attempting fallback to Brevo provider...")
-            success = await _send_via_brevo(to_email, subject, body_text, body_html)
-        elif provider != "smtp" and has_smtp:
-            log.info("Attempting fallback to SMTP provider...")
-            import asyncio
-            loop = asyncio.get_running_loop()
-            success = await loop.run_in_executor(
-                None, _send_via_smtp_sync, to_email, subject, body_text, body_html
-            )
+            fallback_providers.append("resend")
+        if provider != "brevo" and has_brevo:
+            fallback_providers.append("brevo")
+        if provider != "smtp" and has_smtp:
+            fallback_providers.append("smtp")
+
+        for fb in fallback_providers:
+            log.info(f"Attempting fallback to {fb} provider...")
+            if fb == "resend":
+                success = await _send_via_resend(to_email, subject, body_text, body_html)
+            elif fb == "brevo":
+                success = await _send_via_brevo(to_email, subject, body_text, body_html)
+            elif fb == "smtp":
+                import asyncio
+                loop = asyncio.get_running_loop()
+                success = await loop.run_in_executor(
+                    None, _send_via_smtp_sync, to_email, subject, body_text, body_html
+                )
+            if success:
+                log.info(f"Email sent successfully via fallback provider {fb} to {to_email}")
+                break
 
     return success
 
