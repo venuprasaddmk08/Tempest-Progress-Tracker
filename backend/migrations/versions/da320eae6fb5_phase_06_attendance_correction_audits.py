@@ -48,7 +48,7 @@ def upgrade() -> None:
         sa.Column('subject', sa.String(length=200), nullable=True),
         sa.Column('period_number', sa.Integer(), nullable=True),
         sa.Column('expires_at', sa.String(length=32), nullable=False),
-        sa.Column('is_active', sa.Boolean(), nullable=False, server_default=sa.text('1')),
+        sa.Column('is_active', sa.Boolean(), nullable=False, server_default=sa.true()),
         sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('(CURRENT_TIMESTAMP)'), nullable=False),
         sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('(CURRENT_TIMESTAMP)'), nullable=False),
         sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),

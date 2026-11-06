@@ -29,7 +29,7 @@ def upgrade() -> None:
 
     # 2. Update exam_marks
     with op.batch_alter_table('exam_marks', schema=None) as batch_op:
-        batch_op.add_column(sa.Column('is_published', sa.Boolean(), server_default='0', nullable=False))
+        batch_op.add_column(sa.Column('is_published', sa.Boolean(), server_default=sa.false(), nullable=False))
         batch_op.add_column(sa.Column('published_at', sa.String(length=32), nullable=True))
         batch_op.create_index('ix_exammark_exam_published', ['exam_id', 'is_published'], unique=False)
 
@@ -66,7 +66,7 @@ def upgrade() -> None:
 
     # 5. Update assignment_submissions
     with op.batch_alter_table('assignment_submissions', schema=None) as batch_op:
-        batch_op.add_column(sa.Column('is_completed', sa.Boolean(), server_default='0', nullable=False))
+        batch_op.add_column(sa.Column('is_completed', sa.Boolean(), server_default=sa.false(), nullable=False))
         batch_op.add_column(sa.Column('completed_at', sa.String(length=32), nullable=True))
         batch_op.add_column(sa.Column('submission_content', sa.Text(), nullable=True))
         batch_op.add_column(sa.Column('attachment_url', sa.String(length=1024), nullable=True))

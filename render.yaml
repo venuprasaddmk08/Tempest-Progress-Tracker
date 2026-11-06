@@ -80,3 +80,4 @@ services:
       # ── Request limits ─────────────────────────────────────
       - key: MAX_REQUEST_SIZE_BYTES
         value: "1048576"
+
