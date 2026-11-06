@@ -7,6 +7,7 @@ audited corrections, subject-wise analytics, weighted aggregations,
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import pytest
 from httpx import AsyncClient
 
@@ -419,13 +420,15 @@ async def test_calendar_and_absence_notices(client: AsyncClient):
     roster = (await client.get(f"/api/v1/attendance/classes/{c}/roster", headers=t["headers"])).json()
     sid = roster["students"][0]["student_id"]
 
-    # Mark Hannah absent on 2026-11-05 period 1
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    # Mark Hannah absent on today period 1
     mark_res = await client.post(
         "/api/v1/attendance/mark",
         headers=t["headers"],
         json={
             "class_group_id": c,
-            "session_date": "2026-11-05",
+            "session_date": today,
             "period_number": 1,
             "default_present": False,
             "absent_student_ids": [sid],
@@ -440,15 +443,16 @@ async def test_calendar_and_absence_notices(client: AsyncClient):
     assert len(notices) >= 1
     n = notices[0]
     assert n["attendance_record_id"] == rec_id
-    assert n["expires_at"] == "2026-11-05T23:59:59Z"
+    assert n["expires_at"] == f"{today}T23:59:59Z"
     assert n["is_active"] is True
 
     # 2. Monthly Calendar inspection
-    cal_res = await client.get("/api/v1/attendance/calendar?year=2026&month=11", headers=s["headers"])
+    now_dt = datetime.now(timezone.utc)
+    cal_res = await client.get(f"/api/v1/attendance/calendar?year={now_dt.year}&month={now_dt.month}", headers=s["headers"])
     assert cal_res.status_code == 200
     cal_data = cal_res.json()
-    assert "2026-11-05" in cal_data["days"]
-    day_entry = cal_data["days"]["2026-11-05"]
+    assert today in cal_data["days"]
+    day_entry = cal_data["days"][today]
     assert day_entry["overall_status"] == "absent"
     assert day_entry["color_code"] == "red"
     assert day_entry["color_hex"] == "#EF4444"

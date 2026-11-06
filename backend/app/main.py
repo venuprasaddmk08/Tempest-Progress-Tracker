@@ -34,7 +34,17 @@ from app.core.errors import (
     validation_exception_handler,
 )
 from app.core.logging import configure_logging, new_request_id, request_id_var
-from app.routers import attendance, auth, class_group, health, leave, timetable
+from app.routers import (
+    assignments,
+    attendance,
+    auth,
+    class_group,
+    exams,
+    health,
+    leave,
+    marks,
+    timetable,
+)
 
 log = logging.getLogger("tempest.main")
 
@@ -129,6 +139,9 @@ def create_app() -> FastAPI:
     app.include_router(timetable.router, prefix=settings.API_V1_PREFIX)
     app.include_router(attendance.router, prefix=settings.API_V1_PREFIX)
     app.include_router(leave.router, prefix=settings.API_V1_PREFIX)
+    app.include_router(exams.router, prefix=settings.API_V1_PREFIX)
+    app.include_router(marks.router, prefix=settings.API_V1_PREFIX)
+    app.include_router(assignments.router, prefix=settings.API_V1_PREFIX)
 
     return app
 

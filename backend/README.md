@@ -339,5 +339,24 @@ The source document lists 8 teaching periods and a lunch interval. Even though a
 6. **Idempotent Sweep Background Worker**: A dedicated sweep worker reconciles request states according to persisted ISO UTC deadlines and appends immutable audit records.
 7. **Post-Leave Attendance Inspection**: Inspects attendance records following approved leaves; flags an alert and dispatches in-app notifications if a student is marked unexcused absent on sessions conducted after their leave ended.
 
+---
+
+## Examinations, Marks & Academic Records — documented interpretation
+
+1. **Custom Exam Names**: Exam titles are free-form strings provided by teachers without hardcoding assessment types (e.g., "Internal Assessment 1", "Midterm Theory Exam", "Semester Final").
+2. **Schedule Conflict Detection**: When scheduling or publishing an examination, the engine verifies that enrolled students do not have overlapping exams or recurring timetable class slots during the proposed time window. Conflicts return HTTP 409 with detailed conflict items unless explicitly overridden with `ignore_conflicts=True`.
+3. **Draft vs Published Marks**: Marks entered by teachers can be saved as drafts (`is_published=False`). Students cannot view draft marks until the teacher publishes them (`POST /api/v1/exams/{id}/marks/publish`).
+4. **Audit History & Mandatory Reason for Correction**: Corrections to published marks strictly require an explicit non-empty `reason`. All mark changes are immutably logged in `exam_mark_audits` capturing the author, previous mark, new mark, and timestamp.
+5. **Score Normalisation & Performance Trends**:
+   - Assessments with unequal maximum marks are normalized to a percentage scale: `(marks_obtained / max_marks) * 100` rounded to two decimal places.
+   - History and improvement trends are computed chronologically per subject, reporting sample count, average percentage, highest and lowest scores, change from previous assessment, and overall improvement delta (`latest_score - earliest_score`).
+6. **Assignments & Dual-Action Completion**:
+   - Assignments track status: `draft`, `published`, `closed`. Publishing creates pending submission rows for all enrolled students and dispatches in-app notifications.
+   - **Personal Task Completion**: Students can toggle personal task completion (`is_completed: bool`) independently of formal submissions.
+   - **Formal Submission**: Students submit content/URL attachments, recording submission timestamp and flagging `late_submitted` if received past the due date and time.
+   - Closed assignments automatically mark remaining unsubmitted entries as `missed` / `overdue`.
+7. **Record Retention Policy**: When a student leaves or is removed from a class group, their historical examination marks and assignment submissions are preserved.
+
+
 
 

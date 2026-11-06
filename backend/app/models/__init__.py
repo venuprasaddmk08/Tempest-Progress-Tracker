@@ -8,9 +8,11 @@ Add new model modules here as they are created in later phases.
 """
 from app.models.enums import (  # noqa: F401
     AppealStatus,
+    AssignmentState,
     AssignmentStatus,
     AttendanceState,
     DayOfWeek,
+    ExamStatus,
     ExamType,
     InvitationStatus,
     LeaveStatus,
@@ -49,6 +51,7 @@ from app.models.academics import (  # noqa: F401
     AssignmentSubmission,
     Exam,
     ExamMark,
+    ExamMarkAuditEntry,
 )
 from app.models.communication import (  # noqa: F401
     Announcement,

@@ -16,6 +16,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from sqlalchemy import (
+    Boolean,
     ForeignKey,
     Index,
     Integer,
@@ -27,7 +28,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
-from app.models.enums import AssignmentStatus, ExamType
+from app.models.enums import AssignmentState, AssignmentStatus, ExamStatus, ExamType
 
 
 class Exam(Base):
@@ -59,6 +60,13 @@ class Exam(Base):
     end_time: Mapped[str | None] = mapped_column(String(5), nullable=True, comment="HH:MM")
     venue: Mapped[str | None] = mapped_column(String(200), nullable=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    academic_term: Mapped[str | None] = mapped_column(
+        String(100), nullable=True, comment="e.g. Semester 1, Fall 2026"
+    )
+    status: Mapped[ExamStatus] = mapped_column(
+        String(20), default=ExamStatus.draft, nullable=False, index=True
+    )
+    published_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
     class_group: Mapped["ClassGroup"] = relationship(back_populates="exams")
     created_by: Mapped["TeacherProfile | None"] = relationship()
@@ -68,6 +76,7 @@ class Exam(Base):
 
     __table_args__ = (
         Index("ix_exam_class_date", "class_group_id", "exam_date"),
+        Index("ix_exam_class_status", "class_group_id", "status"),
     )
 
     def __repr__(self) -> str:
@@ -96,14 +105,50 @@ class ExamMark(Base):
         nullable=True
     )
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_published: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False, index=True
+    )
+    published_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
     exam: Mapped["Exam"] = relationship(back_populates="marks")
     student: Mapped["StudentProfile"] = relationship()
     entered_by: Mapped["TeacherProfile | None"] = relationship()
+    audit_entries: Mapped[list["ExamMarkAuditEntry"]] = relationship(
+        back_populates="exam_mark", cascade="all, delete-orphan"
+    )
 
     __table_args__ = (
         UniqueConstraint("exam_id", "student_id", name="uq_exammark_exam_student"),
         Index("ix_exammark_student", "student_id"),
+        Index("ix_exammark_exam_published", "exam_id", "is_published"),
+    )
+
+
+class ExamMarkAuditEntry(Base):
+    """
+    Immutable audit history for marks entry and corrections.
+    Mandatory reason required when modifying published marks.
+    """
+
+    __tablename__ = "exam_mark_audits"
+
+    exam_mark_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("exam_marks.id", ondelete="CASCADE"),
+        nullable=False, index=True
+    )
+    actor_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True
+    )
+    previous_marks: Mapped[Decimal | None] = mapped_column(Numeric(6, 2), nullable=True)
+    new_marks: Mapped[Decimal] = mapped_column(Numeric(6, 2), nullable=False)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    exam_mark: Mapped["ExamMark"] = relationship(back_populates="audit_entries")
+    actor: Mapped["User | None"] = relationship()
+
+    __table_args__ = (
+        Index("ix_exammark_audit_mark", "exam_mark_id"),
     )
 
 
@@ -122,11 +167,18 @@ class Assignment(Base):
     )
     title: Mapped[str] = mapped_column(String(400), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    subject: Mapped[str | None] = mapped_column(String(200), nullable=True)
     due_date: Mapped[str | None] = mapped_column(
         String(10), nullable=True, index=True, comment="YYYY-MM-DD"
     )
     due_time: Mapped[str | None] = mapped_column(String(5), nullable=True, comment="HH:MM")
     max_marks: Mapped[Decimal | None] = mapped_column(Numeric(6, 2), nullable=True)
+    status: Mapped[AssignmentState] = mapped_column(
+        String(20), default=AssignmentState.draft, nullable=False, index=True
+    )
+    attachment_title: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    attachment_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    published_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
     is_active: Mapped[bool] = mapped_column(default=True, nullable=False)
 
     class_group: Mapped["ClassGroup"] = relationship(back_populates="assignments")
@@ -137,6 +189,7 @@ class Assignment(Base):
 
     __table_args__ = (
         Index("ix_assignment_class_due", "class_group_id", "due_date"),
+        Index("ix_assignment_class_status", "class_group_id", "status"),
     )
 
 
@@ -162,6 +215,13 @@ class AssignmentSubmission(Base):
     submitted_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
     marks_obtained: Mapped[Decimal | None] = mapped_column(Numeric(6, 2), nullable=True)
     feedback: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_completed: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False, index=True,
+        comment="Student personal task completion marker"
+    )
+    completed_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    submission_content: Mapped[str | None] = mapped_column(Text, nullable=True)
+    attachment_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
 
     assignment: Mapped["Assignment"] = relationship(back_populates="submissions")
     student: Mapped["StudentProfile"] = relationship(back_populates="assignment_submissions")
@@ -171,5 +231,6 @@ class AssignmentSubmission(Base):
             "assignment_id", "student_id", name="uq_submission_assignment_student"
         ),
         Index("ix_submission_student_status", "student_id", "status"),
+        Index("ix_submission_student_completed", "student_id", "is_completed"),
     )
 

@@ -81,8 +81,22 @@ class NotificationCategory(str, enum.Enum):
 class AssignmentStatus(str, enum.Enum):
     pending = "pending"
     submitted = "submitted"
+    completed = "completed"
     late_submitted = "late_submitted"
     missed = "missed"
+    overdue = "overdue"
+
+
+class AssignmentState(str, enum.Enum):
+    draft = "draft"
+    published = "published"
+    closed = "closed"
+
+
+class ExamStatus(str, enum.Enum):
+    draft = "draft"
+    published = "published"
+    cancelled = "cancelled"
 
 
 class ExamType(str, enum.Enum):
