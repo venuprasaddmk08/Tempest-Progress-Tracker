@@ -6,6 +6,7 @@ Application factory for Tempest Progress Tracker backend.
 Responsibilities:
 - Create and configure the FastAPI app
 - Register CORS middleware (env-driven, restrictive by default)
+- Register security-headers middleware (X-Content-Type-Options, X-Frame-Options, etc.)
 - Register request-ID middleware (X-Request-ID header)
 - Register request-size-limit middleware
 - Register error handlers for HTTP exceptions, validation errors, and unhandled errors
@@ -132,6 +133,29 @@ def create_app() -> FastAPI:
             return await call_next(request)
 
     app.add_middleware(RequestSizeLimitMiddleware)
+
+    # ── Security-headers middleware ───────────────────────────────────────────
+    class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+        """Add defensive HTTP security headers to every response."""
+
+        async def dispatch(self, request: Request, call_next):
+            response = await call_next(request)
+            response.headers.setdefault("X-Content-Type-Options", "nosniff")
+            response.headers.setdefault("X-Frame-Options", "DENY")
+            response.headers.setdefault("X-XSS-Protection", "0")  # modern browsers ignore; CSP preferred
+            response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+            response.headers.setdefault(
+                "Permissions-Policy",
+                "geolocation=(), microphone=(), camera=()",
+            )
+            # Strict-Transport-Security only on HTTPS (production)
+            if settings.is_production:
+                response.headers.setdefault(
+                    "Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload"
+                )
+            return response
+
+    app.add_middleware(SecurityHeadersMiddleware)
 
     # ── Exception handlers ────────────────────────────────────────────────────
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)

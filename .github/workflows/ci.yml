@@ -1,0 +1,67 @@
+name: CI — Tempest Progress Tracker Backend
+
+on:
+  push:
+    branches: ["main", "develop"]
+  pull_request:
+    branches: ["main", "develop"]
+
+defaults:
+  run:
+    working-directory: backend
+
+env:
+  APP_ENV: test
+  DATABASE_URL: sqlite+aiosqlite:///:memory:
+  SECRET_KEY: ci-test-secret-key-not-for-production-use
+  CORS_ORIGINS: ""
+
+jobs:
+  test:
+    name: Lint, migrate, and test
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      # ── Lint ──────────────────────────────────────────────────────────────
+      - name: Lint with ruff
+        run: |
+          pip install ruff
+          ruff check app/ tests/ --exit-zero
+
+      # ── Migration smoke test ───────────────────────────────────────────────
+      - name: Run Alembic migrations (SQLite)
+        env:
+          DATABASE_URL: sqlite+aiosqlite:///./tempest_ci_test.db
+        run: |
+          alembic upgrade head
+          alembic downgrade base
+          alembic upgrade head
+        working-directory: backend
+
+      # ── Full test suite ───────────────────────────────────────────────────
+      - name: Run tests
+        run: |
+          pytest tests/ -v --tb=short
+
+      # ── Clean up CI db ────────────────────────────────────────────────────
+      - name: Clean up test databases
+        if: always()
+        run: rm -f tempest_ci_test.db tempest_test.db
+

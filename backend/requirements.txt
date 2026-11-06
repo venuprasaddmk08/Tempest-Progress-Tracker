@@ -13,6 +13,9 @@ greenlet>=3.0          # required by SQLAlchemy async
 # Async SQLite (tests / local dev)
 aiosqlite>=0.20
 
+# Async PostgreSQL (production)
+asyncpg>=0.29.0
+
 # Data validation
 pydantic>=2.7
 pydantic-settings>=2.3
