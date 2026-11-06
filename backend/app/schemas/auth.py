@@ -61,7 +61,7 @@ class RegisterTeacherRequest(BaseModel):
 
 class RegisterResponse(BaseModel):
     message: str
-    public_id: str
+    public_id: Optional[str] = Field(None, description="Assigned public ID (or None if verification pending)")
     email: str
     role: UserRole
     full_name: str
@@ -162,6 +162,7 @@ class VerifyEmailResponse(BaseModel):
     message: str
     email: str
     is_verified: bool
+    public_id: Optional[str] = Field(None, description="Assigned public ID upon successful verification")
 
 
 class ResendOtpRequest(BaseModel):

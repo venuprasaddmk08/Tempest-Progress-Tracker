@@ -85,11 +85,13 @@ class AuthService:
             user.otp_purpose = "email_verification"
             user.otp_attempts = 0
             user.otp_created_at = now.isoformat()
+            public_id = None
+        else:
+            public_id = await generate_student_public_id(self.db)
 
         self.db.add(user)
         await self.db.flush()
 
-        public_id = await generate_student_public_id(self.db)
         profile = StudentProfile(
             user_id=user.id,
             public_id=public_id,
@@ -138,11 +140,13 @@ class AuthService:
             user.otp_purpose = "email_verification"
             user.otp_attempts = 0
             user.otp_created_at = now.isoformat()
+            public_id = None
+        else:
+            public_id = await generate_teacher_public_id(self.db)
 
         self.db.add(user)
         await self.db.flush()
 
-        public_id = await generate_teacher_public_id(self.db)
         profile = TeacherProfile(
             user_id=user.id,
             public_id=public_id,
@@ -382,8 +386,28 @@ class AuthService:
 
         if expected_purpose == "email_verification":
             user.is_verified = True
+
+            # Assign official student / teacher public ID on verification if not already set
+            assigned_id = None
+            if user.role == UserRole.student:
+                prof_stmt = select(StudentProfile).where(StudentProfile.user_id == user.id)
+                prof_res = await self.db.execute(prof_stmt)
+                prof = prof_res.scalar_one_or_none()
+                if prof:
+                    if not prof.public_id:
+                        prof.public_id = await generate_student_public_id(self.db)
+                    assigned_id = prof.public_id
+            elif user.role == UserRole.teacher:
+                prof_stmt = select(TeacherProfile).where(TeacherProfile.user_id == user.id)
+                prof_res = await self.db.execute(prof_stmt)
+                prof = prof_res.scalar_one_or_none()
+                if prof:
+                    if not prof.public_id:
+                        prof.public_id = await generate_teacher_public_id(self.db)
+                    assigned_id = prof.public_id
+
             await self.db.commit()
-            return "Email verified successfully."
+            return assigned_id or "Email verified successfully."
 
         await self.db.commit()
 
@@ -467,12 +491,12 @@ class AuthService:
         await send_otp_email(to_email=user.email, otp=otp, purpose="account_verification")
         log.info(f"Email verification OTP sent for user_id={user.id}")
 
-    async def confirm_email_verification(self, email: str, otp: str) -> bool:
-        await self.verify_otp(
+    async def confirm_email_verification(self, email: str, otp: str) -> Optional[str]:
+        result = await self.verify_otp(
             VerifyOtpRequest(email=email, otp=otp),
             expected_purpose="email_verification",
         )
-        return True
+        return result if result and result != "Email verified successfully." else None
 
     async def reset_password(self, req: ResetPasswordRequest) -> None:
         payload = decode_access_token(req.reset_grant)

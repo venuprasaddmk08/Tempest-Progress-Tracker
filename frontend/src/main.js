@@ -343,7 +343,9 @@ import { api } from './api.js';
           : await api.registerTeacher(payload);
 
         st.className = 'status is-success';
-        st.textContent = 'Account created! Public ID: ' + res.public_id + '. Verifying your email…';
+        st.textContent = res.public_id
+          ? 'Account created! Public ID: ' + res.public_id + '. Verifying your email…'
+          : 'Verification code sent to ' + res.email + '! Check your inbox.';
 
         authState.currentEmail = res.email;
         authState.otpPurpose = 'email_verification';
@@ -473,20 +475,24 @@ import { api } from './api.js';
 
     try {
       if (authState.otpPurpose === 'email_verification') {
-        await api.confirmEmailVerification(authState.currentEmail, code);
+        var verifyRes = await api.confirmEmailVerification(authState.currentEmail, code);
         markOtpBoxes('is-success');
-        setOtpFeedback('Code verified. Account activated!', 'success');
+        var idMsg = verifyRes && verifyRes.public_id ? ' Your ID: ' + verifyRes.public_id + '.' : '';
+        setOtpFeedback('Code verified!' + idMsg + ' Account activated!', 'success');
         emailVerified = true;
 
         setTimeout(function () {
           goTo(0, function () {
             resetFlow();
-            uid.value = authState.currentEmail;
+            var finalId = (verifyRes && verifyRes.public_id) || authState.currentEmail;
+            uid.value = finalId;
             loginStatus.className = 'status is-success';
-            loginStatus.textContent = 'Email verified! Please sign in with your credentials.';
+            loginStatus.textContent = verifyRes && verifyRes.public_id
+              ? 'Email verified! Your ID is ' + verifyRes.public_id + '. Please sign in.'
+              : 'Email verified! Please sign in with your credentials.';
             focusEl(pw);
           });
-        }, reduce ? 100 : 900);
+        }, reduce ? 100 : 1200);
 
       } else {
         // Password reset verification

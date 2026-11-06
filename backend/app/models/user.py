@@ -93,9 +93,9 @@ class StudentProfile(Base):
     user_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True
     )
-    public_id: Mapped[str] = mapped_column(
-        String(8), nullable=False, unique=True, index=True,
-        comment="Format: S######, e.g. S123456"
+    public_id: Mapped[str | None] = mapped_column(
+        String(8), nullable=True, unique=True, index=True,
+        comment="Format: S######, e.g. S123456. Assigned upon email verification."
     )
     full_name: Mapped[str] = mapped_column(String(200), nullable=False)
     phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
@@ -134,9 +134,9 @@ class TeacherProfile(Base):
     user_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True
     )
-    public_id: Mapped[str] = mapped_column(
-        String(8), nullable=False, unique=True, index=True,
-        comment="Format: T######, e.g. T123456"
+    public_id: Mapped[str | None] = mapped_column(
+        String(8), nullable=True, unique=True, index=True,
+        comment="Format: T######, e.g. T123456. Assigned upon email verification."
     )
     full_name: Mapped[str] = mapped_column(String(200), nullable=False)
     phone: Mapped[str | None] = mapped_column(String(20), nullable=True)

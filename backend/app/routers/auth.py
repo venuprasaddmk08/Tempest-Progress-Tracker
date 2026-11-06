@@ -215,11 +215,12 @@ async def confirm_email_verification(
 ):
     _check_rate_limit(request, f"confirm_verify:{req.email}", max_attempts=5, window=300)
     service = AuthService(db)
-    await service.confirm_email_verification(req.email, req.otp)
+    assigned_id = await service.confirm_email_verification(req.email, req.otp)
     return VerifyEmailResponse(
         message="Email successfully verified.",
         email=req.email,
         is_verified=True,
+        public_id=assigned_id,
     )
 
 
