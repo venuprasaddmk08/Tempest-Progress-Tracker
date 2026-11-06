@@ -6,7 +6,7 @@ fastapi[standard]>=0.115
 uvicorn[standard]>=0.30
 
 # ORM / migrations
-sqlalchemy>=2.0
+sqlalchemy>=2.0.36     # 2.0.36+ fixes asyncpg 0.30 channel_binding removal
 alembic>=1.13
 greenlet>=3.0          # required by SQLAlchemy async
 
@@ -14,7 +14,7 @@ greenlet>=3.0          # required by SQLAlchemy async
 aiosqlite>=0.20
 
 # Async PostgreSQL (production)
-asyncpg>=0.29.0
+asyncpg>=0.29.0,<0.30.0  # pin below 0.30 until SQLAlchemy compat is fully confirmed
 
 # Data validation
 pydantic>=2.7
