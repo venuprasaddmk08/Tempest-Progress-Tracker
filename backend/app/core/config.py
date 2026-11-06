@@ -86,6 +86,35 @@ class Settings(BaseSettings):
         return self.APP_ENV == "production"
 
     # ── Validators ────────────────────────────────────────
+    @field_validator("DATABASE_URL", mode="before")
+    @classmethod
+    def sanitize_database_url(cls, v: str) -> str:
+        if not v or not isinstance(v, str):
+            return v
+        v = v.strip()
+        if v.startswith("postgres://"):
+            v = "postgresql+asyncpg://" + v[len("postgres://"):]
+        elif v.startswith("postgresql://"):
+            v = "postgresql+asyncpg://" + v[len("postgresql://"):]
+
+        from urllib.parse import urlparse, parse_qs, urlencode, urlunparse
+        try:
+            parsed = urlparse(v)
+            if "asyncpg" in parsed.scheme:
+                query_params = parse_qs(parsed.query)
+                # asyncpg does NOT accept 'channel_binding'
+                query_params.pop("channel_binding", None)
+                # asyncpg expects 'ssl' parameter instead of 'sslmode'
+                if "sslmode" in query_params:
+                    mode = query_params.pop("sslmode")
+                    if "ssl" not in query_params:
+                        query_params["ssl"] = mode
+                new_query = urlencode(query_params, doseq=True)
+                v = urlunparse(parsed._replace(query=new_query))
+        except Exception:
+            pass
+        return v
+
     @field_validator("SECRET_KEY")
     @classmethod
     def secret_key_must_be_set(cls, v: str) -> str:
