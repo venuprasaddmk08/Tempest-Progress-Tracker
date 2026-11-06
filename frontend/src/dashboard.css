@@ -996,21 +996,224 @@
   color: var(--ink);
 }
 
-/* ── Study Timer Dial ──────────────────────────────────────────────────────── */
+/* ── Study Timer Dial & Customization ─────────────────────────────────────── */
+.dash-timer-box {
+  background: var(--field);
+  border: 1.5px solid var(--paper-edge);
+  border-radius: 14px;
+  padding: 20px;
+  text-align: center;
+  margin-bottom: 16px;
+}
+
 .dash-timer-display {
   font-family: var(--display);
-  font-size: 56px;
+  font-size: 58px;
   font-weight: 700;
   text-align: center;
   color: var(--ink);
-  margin: 20px 0;
+  margin: 14px 0;
   letter-spacing: 2px;
+  line-height: 1;
+}
+
+.dash-timer-display.is-running {
+  color: var(--gold-deep);
+  animation: timerPulse 2s infinite ease-in-out;
+}
+
+@keyframes timerPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.88; transform: scale(1.02); }
+}
+
+.dash-timer-presets {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.dash-timer-preset-btn {
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--rule);
+  background: var(--tint);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.dash-timer-preset-btn:hover {
+  background: var(--note);
+  border-color: var(--tab);
+}
+
+.dash-timer-preset-btn.is-active {
+  background: var(--btn);
+  color: var(--btn-fg);
+  border-color: var(--btn);
+}
+
+.dash-timer-custom-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.dash-timer-custom-input {
+  width: 74px;
+  padding: 6px 10px;
+  border: 1px solid var(--field-line);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.dash-timer-task-input {
+  width: 100%;
+  max-width: 320px;
+  padding: 8px 12px;
+  border: 1px solid var(--field-line);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 13px;
+  margin: 0 auto 16px auto;
+  display: block;
 }
 
 .dash-timer-controls {
   display: flex;
   justify-content: center;
   gap: 12px;
+}
+
+/* ── Page Transitions & Tables ─────────────────────────────────────────────── */
+.dash-page-content {
+  opacity: 1;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.dash-page-content.is-switching {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.dash-filter-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.dash-filter-btn {
+  padding: 5px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--rule);
+  background: var(--tint);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.dash-filter-btn:hover {
+  background: var(--note);
+}
+
+.dash-filter-btn.is-active {
+  background: var(--gold);
+  color: var(--cover-lo);
+  border-color: var(--gold);
+}
+
+.dash-data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  margin-top: 8px;
+}
+
+.dash-data-table th {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1.5px solid var(--paper-edge);
+  color: var(--ink-soft);
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: 10px;
+  letter-spacing: 0.5px;
+}
+
+.dash-data-table td {
+  padding: 10px 10px;
+  border-bottom: 1px solid var(--rule);
+  color: var(--ink);
+}
+
+.dash-data-table tr:hover td {
+  background: var(--tint);
+}
+
+.dash-calc-box {
+  background: var(--field);
+  border: 1.5px solid var(--paper-edge);
+  border-radius: 12px;
+  padding: 16px;
+  margin-top: 14px;
+}
+
+.dash-calc-result {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  background: rgba(240, 180, 69, 0.12);
+  border: 1px solid rgba(240, 180, 69, 0.35);
+  color: var(--ink);
+}
+
+.dash-day-pill-list {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  margin-bottom: 14px;
+}
+
+.dash-day-pill {
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--rule);
+  background: var(--tint);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.2s ease;
+}
+
+.dash-day-pill:hover {
+  background: var(--note);
+}
+
+.dash-day-pill.is-selected {
+  background: var(--cover);
+  color: #FFFFFF;
+  font-weight: 600;
 }
 
 /* ── Responsive Adaptations ────────────────────────────────────────────────── */

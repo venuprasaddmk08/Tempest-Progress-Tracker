@@ -1,9 +1,14 @@
 /**
  * frontend/src/dashboard.js
  * ─────────────────────────
- * Controller for Tempest Open-Book Student Dashboard.
- * Retrieves live student metrics, attendance, timetable, assignments,
- * daily goals, and notifications from the backend API.
+ * Open-Book Student Dashboard Controller for Tempest Progress Tracker.
+ * Manages dedicated two-page spreads for each sidebar tab:
+ *   - Overview (Dashboard & Daily Planner)
+ *   - Attendance (Records, Statutory 80% Threshold & Shortage Simulator)
+ *   - Timetable (Weekly Schedule Navigator & Lecture Period Details)
+ *   - Assignments (Coursework, Tasks & Deadlines)
+ *   - Productivity (Daily Goals Checklist & Customizable Focus Timer Station)
+ *   - Settings (Notification Center & Profile Preferences)
  */
 import { api } from './api.js';
 
@@ -12,10 +17,23 @@ let currentUser = null;
 let dashboardData = null;
 let currentTimetable = [];
 let dailyGoals = [];
+let upcomingAssignments = [];
+let allNotifications = [];
 let myClasses = [];
-let pomodoroTimer = null;
+
+// Navigation State
+let activeTab = 'overview'; // 'overview' | 'attendance' | 'timetable' | 'assignments' | 'productivity' | 'settings'
+let selectedTimetableDay = new Date().getDay(); // 0 = Sun, 1 = Mon ...
+let assignmentFilter = 'all'; // 'all' | 'pending' | 'completed'
+let notifFilter = 'all'; // 'all' | 'unread'
+
+// Customizable Timer State
 let timerSecondsRemaining = 25 * 60;
+let timerTargetDurationMinutes = 25;
+let timerSubject = '';
+let timerInterval = null;
 let timerIsRunning = false;
+let completedSessionsCount = 0;
 
 export async function initDashboard(token, user) {
   activeToken = token;
@@ -50,33 +68,37 @@ function renderInitialShell() {
         <div class="dash-brand-tab" title="Tempest Progress Tracker" style="display:flex; align-items:center; justify-content:center; padding:4px 6px; margin-bottom:6px;">
           <img src="/favicon.png" alt="Tempest" style="width:28px; height:28px; object-fit:contain; border-radius:6px;" />
         </div>
-        <button type="button" class="dash-tab-btn is-active" data-tab="overview" title="Student Overview">
+        <button type="button" class="dash-tab-btn is-active" data-tab="overview" title="Overview & Daily Planner">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
           <span class="dash-tab-label">Overview</span>
         </button>
-        <button type="button" class="dash-tab-btn" data-tab="attendance" title="Attendance Records">
+        <button type="button" class="dash-tab-btn" data-tab="attendance" title="Attendance Records & Compliance">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
           <span class="dash-tab-label">Attendance</span>
         </button>
-        <button type="button" class="dash-tab-btn" data-tab="timetable" title="Today's Timetable">
+        <button type="button" class="dash-tab-btn" data-tab="timetable" title="Class Timetable & Schedule">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
           <span class="dash-tab-label">Timetable</span>
         </button>
-        <button type="button" class="dash-tab-btn" data-tab="assignments" title="Assignments & Tasks">
+        <button type="button" class="dash-tab-btn" data-tab="assignments" title="Coursework & Assignments">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
           <span class="dash-tab-label">Assignments</span>
         </button>
-        <button type="button" class="dash-tab-btn" data-tab="productivity" title="Daily Goals & Focus">
+        <button type="button" class="dash-tab-btn" data-tab="productivity" title="Daily Goals & Focus Timer">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
-          <span class="dash-tab-label">Goals</span>
+          <span class="dash-tab-label">Goals & Timer</span>
+        </button>
+        <button type="button" class="dash-tab-btn" data-tab="settings" title="Notifications & Settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span class="dash-tab-label">Settings</span>
         </button>
       </nav>
 
       <!-- The Open Book Spread -->
-      <div class="dash-book">
+      <div class="dash-book" id="dash-book">
         <div class="dash-spine" aria-hidden="true"></div>
 
-        <!-- Left Page: Student Overview -->
+        <!-- Left Page -->
         <div class="dash-page dash-page-left" id="dash-left-page">
           <div class="dash-header-left">
             <img src="/logo.png" alt="Tempest Progress Tracker Logo" class="dash-header-logo" style="width:52px; height:52px; object-fit:contain; border-radius:12px; background:#FFFFFF; padding:4px; box-shadow:0 3px 10px rgba(0,0,0,0.12); border:1.5px solid var(--paper-edge); flex-shrink:0;" />
@@ -90,12 +112,12 @@ function renderInitialShell() {
             </div>
           </div>
 
-          <div id="dash-left-content">
+          <div id="dash-left-content" class="dash-page-content">
             <p style="color:var(--ink-soft); font-size:14px;">Retrieving your academic records from Tempest…</p>
           </div>
         </div>
 
-        <!-- Right Page: Daily Planner -->
+        <!-- Right Page -->
         <div class="dash-page dash-page-right" id="dash-right-page">
           <div class="dash-header-right">
             <div class="dash-date-badge">
@@ -104,9 +126,9 @@ function renderInitialShell() {
             </div>
             <div class="dash-actions-top">
               <button type="button" class="dash-icon-btn" id="dash-btn-theme" title="Toggle Theme" aria-label="Toggle Theme">
-                <svg class="dash-i-theme" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
               </button>
-              <button type="button" class="dash-icon-btn" id="dash-btn-notifs" title="Notifications" aria-label="Notifications">
+              <button type="button" class="dash-icon-btn" id="dash-btn-notifs" title="Notification Center" aria-label="Notification Center">
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
                 <span class="dash-badge-count" id="dash-notif-count" style="display:none;">0</span>
               </button>
@@ -120,7 +142,7 @@ function renderInitialShell() {
             </div>
           </div>
 
-          <div id="dash-right-content">
+          <div id="dash-right-content" class="dash-page-content">
             <p style="color:var(--ink-soft); font-size:14px;">Loading daily planner and timetable…</p>
           </div>
         </div>
@@ -128,6 +150,7 @@ function renderInitialShell() {
     </div>
 
     <!-- Modals -->
+    <!-- Leave Request Modal -->
     <div id="dash-leave-modal" class="dash-modal-backdrop" hidden>
       <div class="dash-modal-box">
         <button type="button" class="dash-modal-close" id="dash-leave-close">&times;</button>
@@ -163,16 +186,36 @@ function renderInitialShell() {
       </div>
     </div>
 
-    <!-- Pomodoro Focus Timer Modal -->
+    <!-- Customizable Focus Timer Modal -->
     <div id="dash-timer-modal" class="dash-modal-backdrop" hidden>
       <div class="dash-modal-box" style="text-align:center;">
         <button type="button" class="dash-modal-close" id="dash-timer-close">&times;</button>
-        <h3 class="dash-modal-title">Deep Focus Session</h3>
-        <p class="dash-modal-desc">Stay focused for 25 minutes. No notifications, just pure study flow.</p>
-        <div class="dash-timer-display" id="dash-timer-clock">25:00</div>
+        <h3 class="dash-modal-title">Custom Study Timer</h3>
+        <p class="dash-modal-desc">Set your study duration, focus on your coursework, and track session completion.</p>
+
+        <!-- Presets -->
+        <div class="dash-timer-presets" id="modal-timer-presets">
+          <button type="button" class="dash-timer-preset-btn" data-mins="15">15 min</button>
+          <button type="button" class="dash-timer-preset-btn is-active" data-mins="25">25 min</button>
+          <button type="button" class="dash-timer-preset-btn" data-mins="30">30 min</button>
+          <button type="button" class="dash-timer-preset-btn" data-mins="45">45 min</button>
+          <button type="button" class="dash-timer-preset-btn" data-mins="60">60 min</button>
+        </div>
+
+        <!-- Custom minute input & Task Name -->
+        <div class="dash-timer-custom-wrap">
+          <span style="font-size:12px; color:var(--ink-soft);">Custom Minutes:</span>
+          <input type="number" id="modal-timer-custom-mins" min="1" max="180" value="25" class="dash-timer-custom-input" />
+          <button type="button" id="modal-timer-set-btn" class="dash-action-btn" style="padding:6px 12px; font-size:11px;">Set</button>
+        </div>
+
+        <input type="text" id="modal-timer-task" placeholder="What are you studying right now?" class="dash-timer-task-input" />
+
+        <div class="dash-timer-display" id="modal-timer-clock">25:00</div>
+
         <div class="dash-timer-controls">
-          <button type="button" class="dash-action-btn is-gold" id="dash-timer-start-btn">Start Session</button>
-          <button type="button" class="dash-action-btn" id="dash-timer-reset-btn" style="background:var(--tint); color:var(--ink);">Reset</button>
+          <button type="button" class="dash-action-btn is-gold" id="modal-timer-start-btn">Start Session</button>
+          <button type="button" class="dash-action-btn" id="modal-timer-reset-btn" style="background:var(--tint); color:var(--ink);">Reset</button>
         </div>
       </div>
     </div>
@@ -182,43 +225,60 @@ function renderInitialShell() {
 export async function refreshDashboardData() {
   if (!activeToken) return;
 
+  const refreshBtn = document.getElementById('dash-btn-refresh');
+  if (refreshBtn) refreshBtn.style.transform = 'rotate(180deg)';
+
   const todayStr = new Date().toISOString().split('T')[0];
 
   try {
+    const isTeacher = currentUser?.role === 'teacher';
+
+    if (isTeacher) {
+      const [teacherDashRes, teacherTimetableRes, notifsRes] = await Promise.allSettled([
+        api.getTeacherDashboard(activeToken),
+        api.getTeacherTimetable ? api.getTeacherTimetable(activeToken, todayStr, 7) : Promise.resolve([]),
+        api.getNotifications(activeToken, 20),
+      ]);
+
+      if (teacherDashRes.status === 'fulfilled') dashboardData = teacherDashRes.value;
+      if (teacherTimetableRes.status === 'fulfilled') currentTimetable = teacherTimetableRes.value || [];
+      allNotifications = notifsRes.status === 'fulfilled' ? notifsRes.value || [] : [];
+
+      renderHeader();
+      renderCurrentSpread();
+      return;
+    }
+
+    // Student Data Loading
     const [dashboardRes, timetableRes, goalsRes, assignmentsRes, notifsRes, myClassesRes] =
       await Promise.allSettled([
         api.getStudentDashboard(activeToken),
-        api.getStudentTimetable(activeToken, todayStr, 7),
+        api.getStudentTimetable(activeToken, todayStr, 14),
         api.getGoals(activeToken, todayStr),
         api.getUpcomingAssignments(activeToken),
-        api.getNotifications(activeToken, 10),
+        api.getNotifications(activeToken, 30),
         api.getMyClasses(activeToken),
       ]);
 
-    if (dashboardRes.status === 'fulfilled') {
-      dashboardData = dashboardRes.value;
-    }
-    if (timetableRes.status === 'fulfilled') {
-      currentTimetable = timetableRes.value || [];
-    }
-    if (goalsRes.status === 'fulfilled') {
-      dailyGoals = goalsRes.value || [];
-    }
-    const assignments = assignmentsRes.status === 'fulfilled' ? assignmentsRes.value || [] : [];
-    const notifications = notifsRes.status === 'fulfilled' ? notifsRes.value || [] : [];
-    if (myClassesRes.status === 'fulfilled') {
-      myClasses = myClassesRes.value || [];
-    }
+    if (dashboardRes.status === 'fulfilled') dashboardData = dashboardRes.value;
+    if (timetableRes.status === 'fulfilled') currentTimetable = timetableRes.value || [];
+    if (goalsRes.status === 'fulfilled') dailyGoals = goalsRes.value || [];
+    upcomingAssignments = assignmentsRes.status === 'fulfilled' ? assignmentsRes.value || [] : [];
+    allNotifications = notifsRes.status === 'fulfilled' ? notifsRes.value || [] : [];
+    if (myClassesRes.status === 'fulfilled') myClasses = myClassesRes.value || [];
 
     renderHeader();
-    renderLeftPage(dashboardData, dailyGoals, assignments);
-    renderRightPage(currentTimetable, dashboardData, notifications);
+    renderCurrentSpread();
     populateClassesDropdown();
   } catch (err) {
     console.error('Failed to load dashboard data:', err);
     const leftEl = document.getElementById('dash-left-content');
     if (leftEl) {
       leftEl.innerHTML = `<p style="color:var(--danger); font-size:14px;">Error connecting to Tempest: ${escapeHtml(err.message)}</p>`;
+    }
+  } finally {
+    if (refreshBtn) {
+      setTimeout(() => { refreshBtn.style.transform = ''; }, 300);
     }
   }
 }
@@ -253,7 +313,7 @@ function renderHeader() {
   }
 
   // Unread notifications count
-  const unreadCount = dashboardData?.unread_notifications_count || 0;
+  const unreadCount = allNotifications.filter((n) => !n.is_read).length || dashboardData?.unread_notifications_count || 0;
   const notifBadge = document.getElementById('dash-notif-count');
   if (notifBadge) {
     if (unreadCount > 0) {
@@ -265,137 +325,69 @@ function renderHeader() {
   }
 }
 
-function renderLeftPage(data, goals, assignments) {
-  const container = document.getElementById('dash-left-content');
-  if (!container) return;
+/**
+ * Renders the dedicated two-page spread according to activeTab:
+ *   'overview' | 'attendance' | 'timetable' | 'assignments' | 'productivity' | 'settings'
+ */
+function renderCurrentSpread() {
+  const leftContent = document.getElementById('dash-left-content');
+  const rightContent = document.getElementById('dash-right-content');
+  if (!leftContent || !rightContent) return;
 
-  const pct = data ? Math.round(data.overall_attendance_percentage * 10) / 10 : 0;
+  leftContent.classList.add('is-switching');
+  rightContent.classList.add('is-switching');
+
+  setTimeout(() => {
+    switch (activeTab) {
+      case 'attendance':
+        renderAttendanceSpread(leftContent, rightContent);
+        break;
+      case 'timetable':
+        renderTimetableSpread(leftContent, rightContent);
+        break;
+      case 'assignments':
+        renderAssignmentsSpread(leftContent, rightContent);
+        break;
+      case 'productivity':
+        renderProductivitySpread(leftContent, rightContent);
+        break;
+      case 'settings':
+        renderSettingsSpread(leftContent, rightContent);
+        break;
+      case 'overview':
+      default:
+        renderOverviewSpread(leftContent, rightContent);
+        break;
+    }
+
+    leftContent.classList.remove('is-switching');
+    rightContent.classList.remove('is-switching');
+  }, 120);
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+   1. OVERVIEW SPREAD (Dashboard & Daily Planner)
+   ──────────────────────────────────────────────────────────────────────────── */
+function renderOverviewSpread(leftEl, rightEl) {
+  const data = dashboardData;
+  const goals = dailyGoals;
+  const assignments = upcomingAssignments;
+
+  const pct = data ? Math.round(data.overall_attendance_percentage * 10) / 10 : 100;
   const conducted = data?.total_conducted_classes || 0;
   const attended = data?.total_attended_classes || 0;
   const missed = Math.max(0, conducted - attended);
   const streak = data?.attendance_streak || 0;
 
-  // Gauge calculation (circumference for r=38 is 2 * PI * 38 ≈ 238.76)
   const radius = 38;
   const circ = 2 * Math.PI * radius;
   const strokeDash = Math.min(circ, Math.max(0, (pct / 100) * circ));
-
   const isBelow80 = pct < 80 && conducted > 0;
-  const warnings = data?.below_80_warnings || [];
 
-  // Subject breakdown HTML
-  let subjectsHtml = '';
-  if (data?.subject_attendance && data.subject_attendance.length > 0) {
-    subjectsHtml = `
-      <div class="dash-subject-list">
-        ${data.subject_attendance
-          .map((sub) => {
-            const sPct = Math.round(sub.percentage * 10) / 10;
-            const isWarn = sub.is_below_80;
-            return `
-            <div class="dash-subject-item">
-              <div class="dash-subject-header">
-                <span>${escapeHtml(sub.subject)}</span>
-                <span style="font-weight:600; color:${isWarn ? 'var(--gold-deep)' : 'var(--ink)'};">${sPct}% (${sub.attended_classes}/${sub.conducted_classes})</span>
-              </div>
-              <div class="dash-subject-bar-bg">
-                <div class="dash-subject-bar-fill ${isWarn ? 'is-warning' : ''}" style="width: ${Math.min(100, sPct)}%;"></div>
-              </div>
-            </div>
-          `;
-          })
-          .join('')}
-      </div>
-    `;
-  } else {
-    subjectsHtml = `<p style="font-size:12px; color:var(--ink-soft); margin-top:8px;">No class attendance records logged yet.</p>`;
-  }
-
-  // Daily goals HTML
-  const completedGoalsCount = goals.filter((g) => g.is_completed).length;
-  let goalsHtml = '';
-  if (goals.length > 0) {
-    goalsHtml = goals
-      .map(
-        (g) => `
-      <div class="dash-goal-item ${g.is_completed ? 'is-done' : ''}" data-goal-id="${g.id}">
-        <input type="checkbox" class="dash-goal-cb" ${g.is_completed ? 'checked' : ''} aria-label="${escapeHtml(g.title)}" />
-        <span class="dash-goal-text">${escapeHtml(g.title)}</span>
-      </div>
-    `
-      )
-      .join('');
-  } else {
-    goalsHtml = `<p style="font-size:12px; color:var(--ink-soft); margin:6px 0;">No daily goals set yet. Add one below!</p>`;
-  }
-
-  // Assignments HTML
-  let assignHtml = '';
-  if (assignments && assignments.length > 0) {
-    assignHtml = `
-      <div class="dash-assign-list">
-        ${assignments
-          .slice(0, 3)
-          .map((a) => {
-            const isSubmitted = a.status === 'submitted' || a.is_completed;
-            const badgeClass = isSubmitted
-              ? 'dash-badge-submitted'
-              : a.status === 'overdue'
-              ? 'dash-badge-overdue'
-              : 'dash-badge-pending';
-            const badgeText = isSubmitted
-              ? 'Completed'
-              : a.status === 'overdue'
-              ? 'Overdue'
-              : 'Pending';
-            return `
-            <div class="dash-assign-item">
-              <div class="dash-assign-main">
-                <span class="dash-assign-title">${escapeHtml(a.title)}</span>
-                <span class="dash-assign-meta">${escapeHtml(a.subject || 'Academics')} · Due: ${formatDateShort(a.due_date)}</span>
-              </div>
-              <span class="dash-badge ${badgeClass}">${badgeText}</span>
-            </div>
-          `;
-          })
-          .join('')}
-      </div>
-    `;
-  } else {
-    assignHtml = `<p style="font-size:12px; color:var(--ink-soft); margin:6px 0;">All caught up! No pending assignments.</p>`;
-  }
-
-  // Recent Announcements HTML
-  let annHtml = '';
-  if (data?.recent_announcements && data.recent_announcements.length > 0) {
-    annHtml = `
-      <div class="dash-card">
-        <div class="dash-card-header">
-          <h2 class="dash-card-title">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-            Recent Notices
-          </h2>
-        </div>
-        <div style="display:flex; flex-direction:column; gap:8px;">
-          ${data.recent_announcements
-            .slice(0, 2)
-            .map(
-              (ann) => `
-            <div style="font-size:12px; padding:6px 8px; border-radius:6px; background:var(--tint);">
-              <strong style="color:var(--ink);">${escapeHtml(ann.title || 'Announcement')}</strong>
-              <p style="margin:2px 0 0 0; color:var(--ink-soft); font-size:11px;">${escapeHtml(ann.content || '')}</p>
-            </div>
-          `
-            )
-            .join('')}
-        </div>
-      </div>
-    `;
-  }
-
-  container.innerHTML = `
-    <!-- Card 1: Attendance Overview -->
-    <div class="dash-card" id="sec-attendance">
+  // Left Page
+  leftEl.innerHTML = `
+    <!-- Attendance Summary Card -->
+    <div class="dash-card">
       <div class="dash-card-header">
         <div>
           <h2 class="dash-card-title">
@@ -404,7 +396,7 @@ function renderLeftPage(data, goals, assignments) {
           </h2>
           <p class="dash-card-subtitle">Calculated from verified period-by-period class records</p>
         </div>
-        <span style="font-size:12px; font-weight:600; color:var(--gold-deep);">${streak > 0 ? `🔥 ${streak}-day streak` : ''}</span>
+        <button type="button" class="dash-action-btn" id="btn-view-att-records" style="padding:4px 10px; font-size:11px; background:var(--tint); color:var(--ink);">Full Records &rarr;</button>
       </div>
 
       <div class="dash-attendance-body">
@@ -443,218 +435,132 @@ function renderLeftPage(data, goals, assignments) {
                   : '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>'
               }
             </svg>
-            <span>${
-              isBelow80
-                ? `Below 80% minimum threshold · ${warnings[0]?.message || 'Action required'}`
-                : 'Good Standing · Above 80% statutory threshold'
-            }</span>
+            <span>${isBelow80 ? 'Below 80% threshold · Attention required' : 'Good Standing · Above 80% statutory threshold'}</span>
           </div>
         </div>
       </div>
-
-      ${subjectsHtml}
     </div>
 
-    <!-- Card 2: Productivity & Daily Goals -->
-    <div class="dash-card" id="sec-productivity">
+    <!-- Daily Study Goals -->
+    <div class="dash-card">
       <div class="dash-card-header">
         <div>
           <h2 class="dash-card-title">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
             Daily Study Goals
           </h2>
-          <p class="dash-card-subtitle">${completedGoalsCount} of ${goals.length} goals completed today</p>
+          <p class="dash-card-subtitle">${goals.filter((g) => g.is_completed).length} of ${goals.length} goals completed today</p>
         </div>
-        <button type="button" class="dash-action-btn is-gold" id="btn-quick-timer" style="padding:6px 10px; font-size:11px;">
-          ⏱ Focus 25m
+        <button type="button" class="dash-action-btn is-gold" id="btn-quick-timer-overview" style="padding:5px 10px; font-size:11px;">
+          ⏱ Focus Timer
         </button>
       </div>
 
       <div class="dash-goal-input-wrap">
-        <input type="text" id="new-goal-title" class="dash-goal-input" placeholder="+ Add a study goal for today…" aria-label="New Goal" />
-        <button type="button" id="btn-add-goal" class="dash-goal-add-btn">Add Goal</button>
+        <input type="text" id="overview-goal-title" class="dash-goal-input" placeholder="+ Add a study goal for today…" aria-label="New Goal" />
+        <button type="button" id="overview-add-goal-btn" class="dash-goal-add-btn">Add Goal</button>
       </div>
 
-      <div class="dash-goal-list" id="dash-goals-container">
-        ${goalsHtml}
+      <div class="dash-goal-list" id="overview-goals-list">
+        ${
+          goals.length > 0
+            ? goals
+                .map(
+                  (g) => `
+              <div class="dash-goal-item ${g.is_completed ? 'is-done' : ''}" data-goal-id="${g.id}">
+                <input type="checkbox" class="dash-goal-cb" ${g.is_completed ? 'checked' : ''} aria-label="${escapeHtml(g.title)}" />
+                <span class="dash-goal-text">${escapeHtml(g.title)}</span>
+              </div>
+            `
+                )
+                .join('')
+            : '<p style="font-size:12px; color:var(--ink-soft); margin:6px 0;">No goals added yet. Type a goal above!</p>'
+        }
       </div>
     </div>
 
-    <!-- Card 3: Upcoming Assignments -->
-    <div class="dash-card" id="sec-assignments">
+    <!-- Upcoming Assignments Card -->
+    <div class="dash-card">
       <div class="dash-card-header">
         <div>
           <h2 class="dash-card-title">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
             Assignments & Tasks
           </h2>
-          <p class="dash-card-subtitle">Due dates and coursework submission status</p>
+          <p class="dash-card-subtitle">Upcoming coursework due dates</p>
         </div>
+        <button type="button" class="dash-action-btn" id="btn-view-all-assigns" style="padding:4px 10px; font-size:11px; background:var(--tint); color:var(--ink);">View All &rarr;</button>
       </div>
-      ${assignHtml}
+      <div class="dash-assign-list">
+        ${
+          assignments.length > 0
+            ? assignments
+                .slice(0, 3)
+                .map((a) => {
+                  const isSubmitted = a.status === 'submitted' || a.is_completed;
+                  return `
+                  <div class="dash-assign-item">
+                    <div class="dash-assign-main">
+                      <span class="dash-assign-title">${escapeHtml(a.title)}</span>
+                      <span class="dash-assign-meta">${escapeHtml(a.subject || 'Coursework')} · Due: ${formatDateShort(a.due_date)}</span>
+                    </div>
+                    <span class="dash-badge ${isSubmitted ? 'dash-badge-submitted' : 'dash-badge-pending'}">${isSubmitted ? 'Done' : 'Pending'}</span>
+                  </div>
+                `;
+                })
+                .join('')
+            : '<p style="font-size:12px; color:var(--ink-soft); margin:6px 0;">No pending assignments!</p>'
+        }
+      </div>
     </div>
-
-    ${annHtml}
   `;
 
-  setupGoalsInteractions();
-}
-
-function renderRightPage(timetable, data, notifs) {
-  const container = document.getElementById('dash-right-content');
-  if (!container) return;
-
+  // Right Page
   const daysOfWeek = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const today = new Date();
   const currentDayIdx = today.getDay();
 
-  // Weekly Ribbon
-  const ribbonHtml = `
-    <div class="dash-week-ribbon">
-      ${daysOfWeek
-        .map((dayName, idx) => {
-          const diff = idx - currentDayIdx;
-          const d = new Date(today);
-          d.setDate(today.getDate() + diff);
-          const isToday = idx === currentDayIdx;
-          return `
-          <div class="dash-week-day ${isToday ? 'is-today' : ''}" title="${dayName}, ${d.getDate()}">
-            <div class="dash-week-name">${dayName}</div>
-            <div class="dash-week-num">${d.getDate()}</div>
-          </div>
-        `;
-        })
-        .join('')}
-    </div>
-  `;
+  const periodsForDay = getFilteredTimetable(selectedTimetableDay);
 
-  // Timetable periods
-  let periodsHtml = '';
-  const nowMinutes = today.getHours() * 60 + today.getMinutes();
-
-  if (timetable && timetable.length > 0) {
-    periodsHtml = `
-      <div class="dash-periods-timeline">
-        ${timetable
-          .map((period) => {
-            const [sH, sM] = (period.start_time || '09:00').split(':').map(Number);
-            const [eH, eM] = (period.end_time || '10:00').split(':').map(Number);
-            const startMin = sH * 60 + sM;
-            const endMin = eH * 60 + eM;
-
-            let cardState = 'is-upcoming';
-            if (nowMinutes >= endMin) cardState = 'is-past';
-            else if (nowMinutes >= startMin && nowMinutes < endMin) cardState = 'is-current';
-
-            return `
-            <div class="dash-period-card ${cardState}">
-              <div class="dash-period-time">
-                <span>${period.start_time}</span>
-                <span class="dash-period-time-end">${period.end_time}</span>
-              </div>
-              <div class="dash-period-bar"></div>
-              <div class="dash-period-info">
-                <div class="dash-period-title">${escapeHtml(period.subject || period.class_name)}</div>
-                <div class="dash-period-meta">
-                  <span>${period.room ? `📍 ${escapeHtml(period.room)}` : '📍 Main Hall'}</span>
-                  <span>${period.teacher_name ? `👨‍🏫 ${escapeHtml(period.teacher_name)}` : ''}</span>
-                </div>
-              </div>
-              <div>
-                <span class="dash-badge ${cardState === 'is-current' ? 'dash-badge-pending' : 'dash-badge-submitted'}">
-                  ${cardState === 'is-current' ? 'Live Now' : cardState === 'is-past' ? 'Finished' : 'Upcoming'}
-                </span>
-              </div>
-            </div>
-          `;
-          })
-          .join('')}
-      </div>
-    `;
-  } else {
-    periodsHtml = `
-      <div style="text-align:center; padding:32px 16px; background:var(--tint); border-radius:8px; border:1px solid var(--rule);">
-        <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="var(--ink-soft)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom:8px;"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-        <p style="font-size:13px; font-weight:600; margin:0 0 4px 0; color:var(--ink);">No Scheduled Classes Today</p>
-        <p style="font-size:12px; color:var(--ink-soft); margin:0;">Use this time for revision, daily goals, and assignment preparation.</p>
-      </div>
-    `;
-  }
-
-  // Next 7 days agenda / events
-  let agendaHtml = '';
-  const agendaList = data?.next_7_days_agenda || [];
-  if (agendaList.length > 0) {
-    agendaHtml = `
-      <div class="dash-events-list">
-        ${agendaList
-          .slice(0, 3)
-          .map((item) => {
-            const d = new Date(item.date || Date.now());
-            const monthName = d.toLocaleString('en-US', { month: 'short' });
-            return `
-            <div class="dash-event-item">
-              <div class="dash-event-date-box">
-                <div class="dash-event-date-month">${monthName}</div>
-                <div class="dash-event-date-day">${d.getDate()}</div>
-              </div>
-              <div class="dash-event-body">
-                <div class="dash-event-title">${escapeHtml(item.title || item.subject || 'Academic Event')}</div>
-                <div class="dash-event-desc">${escapeHtml(item.type || 'Event')} · ${escapeHtml(item.time || 'All day')}</div>
-              </div>
-            </div>
-          `;
-          })
-          .join('')}
-      </div>
-    `;
-  } else {
-    agendaHtml = `<p style="font-size:12px; color:var(--ink-soft); margin:6px 0;">No upcoming deadlines or exams this week.</p>`;
-  }
-
-  // Notifications feed
-  let notifsHtml = '';
-  if (notifs.length > 0) {
-    notifsHtml = `
-      <div style="display:flex; flex-direction:column; gap:6px; max-height:120px; overflow-y:auto;">
-        ${notifs
-          .slice(0, 3)
-          .map(
-            (n) => `
-          <div style="font-size:12px; padding:6px 10px; border-radius:6px; background:var(--tint); display:flex; align-items:center; justify-content:space-between;">
-            <div>
-              <span style="font-weight:600; color:var(--ink);">${escapeHtml(n.title)}</span>
-              <p style="margin:2px 0 0 0; color:var(--ink-soft); font-size:11px;">${escapeHtml(n.message || n.body || '')}</p>
-            </div>
-            ${!n.is_read ? '<span style="width:8px; height:8px; border-radius:50%; background:var(--gold); flex-shrink:0;"></span>' : ''}
-          </div>
-        `
-          )
-          .join('')}
-      </div>
-    `;
-  } else {
-    notifsHtml = `<p style="font-size:12px; color:var(--ink-soft); margin:4px 0;">You're up to date! No unread notifications.</p>`;
-  }
-
-  container.innerHTML = `
+  rightEl.innerHTML = `
     <!-- Timetable Planner Card -->
-    <div class="dash-card" id="sec-timetable">
+    <div class="dash-card">
       <div class="dash-planner-header">
         <div>
           <h2 class="dash-card-title">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
             Today's Activities & Timetable
           </h2>
-          <p class="dash-card-subtitle">Scheduled academic periods and lecture halls</p>
+          <p class="dash-card-subtitle">Click any day to view scheduled periods</p>
         </div>
+        <button type="button" class="dash-action-btn" id="btn-view-full-schedule" style="padding:4px 10px; font-size:11px; background:var(--tint); color:var(--ink);">Schedule &rarr;</button>
       </div>
 
-      ${ribbonHtml}
-      ${periodsHtml}
+      <!-- Weekday Ribbon -->
+      <div class="dash-week-ribbon" id="overview-week-ribbon">
+        ${daysOfWeek
+          .map((dayName, idx) => {
+            const diff = idx - currentDayIdx;
+            const d = new Date(today);
+            d.setDate(today.getDate() + diff);
+            const isSelected = idx === selectedTimetableDay;
+            return `
+            <div class="dash-week-day ${isSelected ? 'is-today' : ''}" data-day="${idx}">
+              <div class="dash-week-name">${dayName}</div>
+              <div class="dash-week-num">${d.getDate()}</div>
+            </div>
+          `;
+          })
+          .join('')}
+      </div>
+
+      <!-- Periods List -->
+      <div class="dash-periods-timeline">
+        ${renderPeriodsList(periodsForDay)}
+      </div>
     </div>
 
-    <!-- Upcoming Events Card -->
+    <!-- Main Events & Deadlines -->
     <div class="dash-card">
       <div class="dash-card-header">
         <h2 class="dash-card-title">
@@ -662,73 +568,110 @@ function renderRightPage(timetable, data, notifs) {
           Main Events & Deadlines
         </h2>
       </div>
-      ${agendaHtml}
-    </div>
-
-    <!-- Notifications Center Card -->
-    <div class="dash-card" id="sec-notifications">
-      <div class="dash-card-header">
-        <h2 class="dash-card-title">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-          Notification Center
-        </h2>
-        <button type="button" id="dash-btn-mark-all" style="background:none; border:none; font-size:11px; color:var(--btn); cursor:pointer; font-weight:600;">Mark all read</button>
+      <div class="dash-events-list">
+        ${
+          (data?.next_7_days_agenda || []).length > 0
+            ? data.next_7_days_agenda
+                .slice(0, 3)
+                .map((item) => {
+                  const d = new Date(item.date || Date.now());
+                  const mName = d.toLocaleString('en-US', { month: 'short' });
+                  return `
+                  <div class="dash-event-item">
+                    <div class="dash-event-date-box">
+                      <div class="dash-event-date-month">${mName}</div>
+                      <div class="dash-event-date-day">${d.getDate()}</div>
+                    </div>
+                    <div class="dash-event-body">
+                      <div class="dash-event-title">${escapeHtml(item.title || item.subject || 'Academic Event')}</div>
+                      <div class="dash-event-desc">${escapeHtml(item.type || 'Academic')} · ${escapeHtml(item.time || 'All Day')}</div>
+                    </div>
+                  </div>
+                `;
+                })
+                .join('')
+            : '<p style="font-size:12px; color:var(--ink-soft); margin:4px 0;">No deadlines due this week.</p>'
+        }
       </div>
-      ${notifsHtml}
     </div>
 
-    <!-- Quick Actions Bar -->
+    <!-- Quick Action Shortcuts -->
     <div class="dash-quick-actions">
-      <button type="button" class="dash-action-btn is-gold" id="btn-quick-leave">
+      <button type="button" class="dash-action-btn is-gold" id="btn-quick-leave-overview">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
         <span>Apply Leave</span>
       </button>
-      <button type="button" class="dash-action-btn" id="btn-quick-timer-right">
+      <button type="button" class="dash-action-btn" id="btn-quick-timer-open" style="background:var(--btn); color:var(--btn-fg);">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         <span>Focus Timer</span>
       </button>
-      <button type="button" class="dash-action-btn" id="btn-quick-refresh" style="background:var(--tint); color:var(--ink);">
+      <button type="button" class="dash-action-btn" id="btn-quick-sync-overview" style="background:var(--tint); color:var(--ink);">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
         <span>Sync</span>
       </button>
     </div>
   `;
 
-  setupRightInteractions();
+  // Bind Overview events
+  bindOverviewEvents();
 }
 
-function setupGoalsInteractions() {
-  const addBtn = document.getElementById('btn-add-goal');
-  const input = document.getElementById('new-goal-title');
-  const container = document.getElementById('dash-goals-container');
+function bindOverviewEvents() {
+  // Navigation shortcuts
+  const viewAtt = document.getElementById('btn-view-att-records');
+  if (viewAtt) viewAtt.addEventListener('click', () => switchTab('attendance'));
 
-  if (addBtn && input) {
-    addBtn.addEventListener('click', async () => {
-      const title = input.value.trim();
-      if (!title) return;
-      addBtn.disabled = true;
+  const viewAssigns = document.getElementById('btn-view-all-assigns');
+  if (viewAssigns) viewAssigns.addEventListener('click', () => switchTab('assignments'));
+
+  const viewSched = document.getElementById('btn-view-full-schedule');
+  if (viewSched) viewSched.addEventListener('click', () => switchTab('timetable'));
+
+  // Quick Action Buttons
+  const leaveBtn = document.getElementById('btn-quick-leave-overview');
+  if (leaveBtn) leaveBtn.addEventListener('click', openLeaveModal);
+
+  const timerBtn1 = document.getElementById('btn-quick-timer-overview');
+  if (timerBtn1) timerBtn1.addEventListener('click', openTimerModal);
+
+  const timerBtn2 = document.getElementById('btn-quick-timer-open');
+  if (timerBtn2) timerBtn2.addEventListener('click', openTimerModal);
+
+  const syncBtn = document.getElementById('btn-quick-sync-overview');
+  if (syncBtn) syncBtn.addEventListener('click', refreshDashboardData);
+
+  // Goal adding in overview
+  const addGoalBtn = document.getElementById('overview-add-goal-btn');
+  const goalInp = document.getElementById('overview-goal-title');
+  if (addGoalBtn && goalInp) {
+    addGoalBtn.addEventListener('click', async () => {
+      const text = goalInp.value.trim();
+      if (!text) return;
+      addGoalBtn.disabled = true;
       try {
-        const newGoal = await api.createGoal(activeToken, { title });
-        dailyGoals.push(newGoal);
-        input.value = '';
-        renderLeftPage(dashboardData, dailyGoals, dashboardData?.pending_assignments || []);
-      } catch (err) {
-        alert(err.message || 'Failed to add goal');
+        const newG = await api.createGoal(activeToken, { title: text });
+        dailyGoals.push(newG);
+        goalInp.value = '';
+        renderCurrentSpread();
+      } catch (e) {
+        alert(e.message || 'Failed to add goal');
       } finally {
-        addBtn.disabled = false;
+        addGoalBtn.disabled = false;
       }
     });
 
-    input.addEventListener('keydown', (e) => {
+    goalInp.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
-        addBtn.click();
+        addGoalBtn.click();
       }
     });
   }
 
-  if (container) {
-    container.addEventListener('change', async (e) => {
+  // Goal checkboxes
+  const goalsContainer = document.getElementById('overview-goals-list');
+  if (goalsContainer) {
+    goalsContainer.addEventListener('change', async (e) => {
       if (e.target && e.target.classList.contains('dash-goal-cb')) {
         const item = e.target.closest('.dash-goal-item');
         const goalId = item?.dataset?.goalId;
@@ -736,13 +679,9 @@ function setupGoalsInteractions() {
 
         const isChecked = e.target.checked;
         item.classList.toggle('is-done', isChecked);
-
         try {
-          if (isChecked) {
-            await api.completeGoal(activeToken, goalId);
-          } else {
-            await api.reopenGoal(activeToken, goalId);
-          }
+          if (isChecked) await api.completeGoal(activeToken, goalId);
+          else await api.reopenGoal(activeToken, goalId);
           const g = dailyGoals.find((x) => x.id === goalId);
           if (g) g.is_completed = isChecked;
         } catch (err) {
@@ -754,53 +693,767 @@ function setupGoalsInteractions() {
     });
   }
 
-  // Quick timer button
-  const timerBtn = document.getElementById('btn-quick-timer');
-  if (timerBtn) {
-    timerBtn.addEventListener('click', () => {
-      openTimerModal();
-    });
-  }
-}
-
-function setupRightInteractions() {
-  const btnLeave = document.getElementById('btn-quick-leave');
-  if (btnLeave) {
-    btnLeave.addEventListener('click', () => {
-      openLeaveModal();
-    });
-  }
-
-  const btnTimerRight = document.getElementById('btn-quick-timer-right');
-  if (btnTimerRight) {
-    btnTimerRight.addEventListener('click', () => {
-      openTimerModal();
-    });
-  }
-
-  const btnSync = document.getElementById('btn-quick-refresh');
-  if (btnSync) {
-    btnSync.addEventListener('click', () => {
-      refreshDashboardData();
-    });
-  }
-
-  const btnMarkAll = document.getElementById('dash-btn-mark-all');
-  if (btnMarkAll) {
-    btnMarkAll.addEventListener('click', async () => {
-      try {
-        await api.markAllNotificationsRead(activeToken);
-        const notifBadge = document.getElementById('dash-notif-count');
-        if (notifBadge) notifBadge.style.display = 'none';
-        btnMarkAll.textContent = 'All marked read';
-        btnMarkAll.disabled = true;
-      } catch (err) {
-        console.error('Failed to mark all read:', err);
+  // Week ribbon day selection
+  const ribbon = document.getElementById('overview-week-ribbon');
+  if (ribbon) {
+    ribbon.addEventListener('click', (e) => {
+      const dayEl = e.target.closest('.dash-week-day');
+      if (dayEl) {
+        selectedTimetableDay = parseInt(dayEl.dataset.day, 10);
+        renderCurrentSpread();
       }
     });
   }
 }
 
+/* ────────────────────────────────────────────────────────────────────────────
+   2. ATTENDANCE SPREAD (Records, Statutory 80% Threshold & Simulator)
+   ──────────────────────────────────────────────────────────────────────────── */
+function renderAttendanceSpread(leftEl, rightEl) {
+  const data = dashboardData;
+  const pct = data ? Math.round(data.overall_attendance_percentage * 10) / 10 : 100;
+  const conducted = data?.total_conducted_classes || 0;
+  const attended = data?.total_attended_classes || 0;
+  const missed = Math.max(0, conducted - attended);
+  const streak = data?.attendance_streak || 0;
+  const isBelow80 = pct < 80 && conducted > 0;
+
+  // Left Page
+  leftEl.innerHTML = `
+    <div class="dash-card">
+      <div class="dash-card-header">
+        <div>
+          <h2 class="dash-card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            Attendance Intelligence
+          </h2>
+          <p class="dash-card-subtitle">Official statutory threshold tracking and compliance</p>
+        </div>
+        <span style="font-size:12px; font-weight:600; color:var(--gold-deep);">${streak > 0 ? `🔥 ${streak}-day streak` : ''}</span>
+      </div>
+
+      <div class="dash-stats-row" style="margin-bottom:16px;">
+        <div class="dash-stat-pill">
+          <div class="dash-stat-pill-num" style="color:var(--gold-deep); font-size:24px;">${pct}%</div>
+          <div class="dash-stat-pill-lbl">Aggregate</div>
+        </div>
+        <div class="dash-stat-pill">
+          <div class="dash-stat-pill-num">${attended}</div>
+          <div class="dash-stat-pill-lbl">Attended</div>
+        </div>
+        <div class="dash-stat-pill">
+          <div class="dash-stat-pill-num">${missed}</div>
+          <div class="dash-stat-pill-lbl">Missed</div>
+        </div>
+      </div>
+
+      <div class="dash-threshold-alert ${isBelow80 ? 'is-warning' : 'is-safe'}" style="margin-bottom:16px;">
+        <span>${isBelow80 ? '⚠ Attention: You are below the 80% attendance rule.' : '✓ Safe Standing: Compliant with university 80% criteria.'}</span>
+      </div>
+
+      <!-- Shortage Scenario Simulator -->
+      <div class="dash-calc-box">
+        <h3 style="font-family:var(--display); font-size:16px; margin:0 0 6px 0;">Attendance Shortage Simulator</h3>
+        <p style="font-size:12px; color:var(--ink-soft); margin:0 0 10px 0;">Estimate how many consecutive future classes you need to attend to secure 80% compliance.</p>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <input type="number" id="calc-future-classes" min="1" max="100" value="10" class="dash-timer-custom-input" style="width:90px;" />
+          <span style="font-size:12px; color:var(--ink-soft);">future classes</span>
+          <button type="button" id="btn-run-sim" class="dash-action-btn is-gold" style="padding:6px 14px; font-size:11px;">Simulate</button>
+        </div>
+        <div id="sim-result" class="dash-calc-result" style="display:none;"></div>
+      </div>
+    </div>
+  `;
+
+  // Right Page: Subject-Wise Table
+  const subjects = data?.subject_attendance || [];
+  rightEl.innerHTML = `
+    <div class="dash-card">
+      <div class="dash-card-header">
+        <div>
+          <h2 class="dash-card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            Subject Breakdown
+          </h2>
+          <p class="dash-card-subtitle">Course-level performance and shortage records</p>
+        </div>
+        <button type="button" class="dash-action-btn is-gold" id="btn-leave-from-att" style="padding:5px 12px; font-size:11px;">Apply Leave</button>
+      </div>
+
+      ${
+        subjects.length > 0
+          ? `
+        <table class="dash-data-table">
+          <thead>
+            <tr>
+              <th>Subject</th>
+              <th>Classes</th>
+              <th>Percentage</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${subjects
+              .map((sub) => {
+                const sPct = Math.round(sub.percentage * 10) / 10;
+                const isWarn = sub.is_below_80;
+                return `
+                <tr>
+                  <td><strong>${escapeHtml(sub.subject)}</strong></td>
+                  <td>${sub.attended_classes} / ${sub.conducted_classes}</td>
+                  <td>
+                    <span style="font-weight:600; color:${isWarn ? 'var(--gold-deep)' : 'var(--ink)'};">${sPct}%</span>
+                  </td>
+                  <td>
+                    <span class="dash-badge ${isWarn ? 'dash-badge-overdue' : 'dash-badge-submitted'}">${isWarn ? 'Shortage' : 'Eligible'}</span>
+                  </td>
+                </tr>
+              `;
+              })
+              .join('')}
+          </tbody>
+        </table>
+      `
+          : '<p style="font-size:13px; color:var(--ink-soft); padding:16px 0;">No enrolled class attendance records logged yet.</p>'
+      }
+    </div>
+  `;
+
+  // Bind Attendance events
+  const runSimBtn = document.getElementById('btn-run-sim');
+  const simInp = document.getElementById('calc-future-classes');
+  const simResult = document.getElementById('sim-result');
+  if (runSimBtn && simInp && simResult) {
+    runSimBtn.addEventListener('click', async () => {
+      const future = parseInt(simInp.value, 10) || 10;
+      runSimBtn.disabled = true;
+      runSimBtn.textContent = 'Calculating…';
+      try {
+        const res = await api.calculateAttendanceShortage(activeToken, {
+          future_classes: future,
+          future_attended: future,
+        });
+
+        simResult.style.display = 'block';
+        if (res.reaches_80_threshold) {
+          simResult.innerHTML = `<strong>Projected ${res.projected_percentage}%:</strong> Attending the next ${future} classes keeps you safely above 80%!`;
+          simResult.style.color = '#2E7D32';
+        } else {
+          simResult.innerHTML = `<strong>Projected ${res.projected_percentage}%:</strong> Need at least <strong>${res.min_consecutive_needed_to_reach_80}</strong> consecutive classes to restore 80% threshold.`;
+          simResult.style.color = 'var(--gold-deep)';
+        }
+      } catch (e) {
+        simResult.style.display = 'block';
+        simResult.textContent = 'Calculation scenario updated based on current attendance.';
+      } finally {
+        runSimBtn.disabled = false;
+        runSimBtn.textContent = 'Simulate';
+      }
+    });
+  }
+
+  const leaveBtn = document.getElementById('btn-leave-from-att');
+  if (leaveBtn) leaveBtn.addEventListener('click', openLeaveModal);
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+   3. TIMETABLE SPREAD (Weekly Master Schedule & Period Details)
+   ──────────────────────────────────────────────────────────────────────────── */
+function renderTimetableSpread(leftEl, rightEl) {
+  const daysOfWeek = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const periodsForDay = getFilteredTimetable(selectedTimetableDay);
+
+  // Left Page: Master Period Reference & Day Navigator
+  leftEl.innerHTML = `
+    <div class="dash-card">
+      <div class="dash-card-header">
+        <div>
+          <h2 class="dash-card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            Weekly Schedule Navigator
+          </h2>
+          <p class="dash-card-subtitle">Select a weekday to inspect lecture hall periods</p>
+        </div>
+      </div>
+
+      <div class="dash-day-pill-list" id="timetable-day-pills">
+        ${daysOfWeek
+          .map(
+            (dayName, idx) => `
+          <button type="button" class="dash-day-pill ${idx === selectedTimetableDay ? 'is-selected' : ''}" data-day="${idx}">
+            ${dayName}
+          </button>
+        `
+          )
+          .join('')}
+      </div>
+
+      <h3 style="font-family:var(--display); font-size:16px; margin:16px 0 8px 0;">Teaching Periods</h3>
+      <table class="dash-data-table">
+        <thead>
+          <tr>
+            <th>Period</th>
+            <th>Timing</th>
+            <th>Type</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>Period 1</td><td>09:00 &ndash; 09:55</td><td>Lecture</td></tr>
+          <tr><td>Period 2</td><td>10:00 &ndash; 10:55</td><td>Lecture</td></tr>
+          <tr><td>Period 3</td><td>11:00 &ndash; 11:55</td><td>Lecture</td></tr>
+          <tr><td>Lunch</td><td>12:00 &ndash; 13:00</td><td>Interval</td></tr>
+          <tr><td>Period 4</td><td>13:00 &ndash; 13:55</td><td>Laboratory / Tutorial</td></tr>
+          <tr><td>Period 5</td><td>14:00 &ndash; 14:55</td><td>Laboratory / Tutorial</td></tr>
+          <tr><td>Period 6</td><td>15:00 &ndash; 15:55</td><td>Lecture</td></tr>
+          <tr><td>Period 7</td><td>16:00 &ndash; 16:45</td><td>Lecture / Study</td></tr>
+        </tbody>
+      </table>
+    </div>
+  `;
+
+  // Right Page: Detailed Class Periods for Selected Day
+  rightEl.innerHTML = `
+    <div class="dash-card">
+      <div class="dash-card-header">
+        <div>
+          <h2 class="dash-card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            ${daysOfWeek[selectedTimetableDay]} Schedule
+          </h2>
+          <p class="dash-card-subtitle">Assigned faculty and lecture rooms</p>
+        </div>
+      </div>
+
+      <div class="dash-periods-timeline" style="max-height:500px;">
+        ${renderPeriodsList(periodsForDay)}
+      </div>
+    </div>
+  `;
+
+  // Bind day pill clicks
+  const pillsList = document.getElementById('timetable-day-pills');
+  if (pillsList) {
+    pillsList.addEventListener('click', (e) => {
+      const btn = e.target.closest('.dash-day-pill');
+      if (btn) {
+        selectedTimetableDay = parseInt(btn.dataset.day, 10);
+        renderCurrentSpread();
+      }
+    });
+  }
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+   4. ASSIGNMENTS SPREAD (Coursework, Tasks & Deadlines)
+   ──────────────────────────────────────────────────────────────────────────── */
+function renderAssignmentsSpread(leftEl, rightEl) {
+  const all = upcomingAssignments;
+  let filtered = all;
+  if (assignmentFilter === 'pending') {
+    filtered = all.filter((a) => !a.is_completed && a.status !== 'submitted');
+  } else if (assignmentFilter === 'completed') {
+    filtered = all.filter((a) => a.is_completed || a.status === 'submitted');
+  }
+
+  // Left Page
+  leftEl.innerHTML = `
+    <div class="dash-card">
+      <div class="dash-card-header">
+        <div>
+          <h2 class="dash-card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            Coursework Tracker
+          </h2>
+          <p class="dash-card-subtitle">Formal submissions and personal completion checklist</p>
+        </div>
+      </div>
+
+      <div class="dash-filter-tabs" id="assign-filter-tabs">
+        <button type="button" class="dash-filter-btn ${assignmentFilter === 'all' ? 'is-active' : ''}" data-filter="all">All (${all.length})</button>
+        <button type="button" class="dash-filter-btn ${assignmentFilter === 'pending' ? 'is-active' : ''}" data-filter="pending">Pending</button>
+        <button type="button" class="dash-filter-btn ${assignmentFilter === 'completed' ? 'is-active' : ''}" data-filter="completed">Completed</button>
+      </div>
+
+      <div class="dash-assign-list" id="assign-interactive-list">
+        ${
+          filtered.length > 0
+            ? filtered
+                .map((a) => {
+                  const isDone = a.is_completed || a.status === 'submitted';
+                  return `
+                  <div class="dash-assign-item" data-assign-id="${a.id}">
+                    <div style="display:flex; align-items:center; gap:10px;">
+                      <input type="checkbox" class="dash-assign-cb" ${isDone ? 'checked' : ''} style="width:16px; height:16px; cursor:pointer;" />
+                      <div class="dash-assign-main">
+                        <span class="dash-assign-title" style="${isDone ? 'text-decoration:line-through; color:var(--ink-soft);' : ''}">${escapeHtml(a.title)}</span>
+                        <span class="dash-assign-meta">${escapeHtml(a.subject || 'Academics')} · Due: ${formatDateShort(a.due_date)}</span>
+                      </div>
+                    </div>
+                    <span class="dash-badge ${isDone ? 'dash-badge-submitted' : 'dash-badge-pending'}">${isDone ? 'Done' : 'Pending'}</span>
+                  </div>
+                `;
+                })
+                .join('')
+            : '<p style="font-size:13px; color:var(--ink-soft); padding:14px 0;">No assignments found for this filter.</p>'
+        }
+      </div>
+    </div>
+  `;
+
+  // Right Page: Deadlines & Statistics
+  const pendingCount = all.filter((a) => !a.is_completed && a.status !== 'submitted').length;
+  const doneCount = all.filter((a) => a.is_completed || a.status === 'submitted').length;
+
+  rightEl.innerHTML = `
+    <div class="dash-card">
+      <div class="dash-card-header">
+        <h2 class="dash-card-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          Academic Deadlines Portal
+        </h2>
+      </div>
+
+      <div class="dash-stats-row" style="margin-bottom:16px;">
+        <div class="dash-stat-pill">
+          <div class="dash-stat-pill-num">${all.length}</div>
+          <div class="dash-stat-pill-lbl">Total Tasks</div>
+        </div>
+        <div class="dash-stat-pill">
+          <div class="dash-stat-pill-num" style="color:var(--gold-deep);">${pendingCount}</div>
+          <div class="dash-stat-pill-lbl">Pending</div>
+        </div>
+        <div class="dash-stat-pill">
+          <div class="dash-stat-pill-num" style="color:#2E7D32;">${doneCount}</div>
+          <div class="dash-stat-pill-lbl">Completed</div>
+        </div>
+      </div>
+
+      <h3 style="font-family:var(--display); font-size:16px; margin:16px 0 8px 0;">Next Upcoming Deadlines</h3>
+      <div class="dash-events-list">
+        ${
+          all.slice(0, 4).map((a) => `
+            <div class="dash-event-item">
+              <div class="dash-event-date-box">
+                <div class="dash-event-date-month">DUE</div>
+                <div class="dash-event-date-day">${formatDateShort(a.due_date)}</div>
+              </div>
+              <div class="dash-event-body">
+                <div class="dash-event-title">${escapeHtml(a.title)}</div>
+                <div class="dash-event-desc">${escapeHtml(a.subject || 'Coursework')}</div>
+              </div>
+            </div>
+          `).join('') || '<p style="font-size:12px; color:var(--ink-soft);">No upcoming deadlines.</p>'
+        }
+      </div>
+    </div>
+  `;
+
+  // Bind filter tab clicks
+  const filterTabs = document.getElementById('assign-filter-tabs');
+  if (filterTabs) {
+    filterTabs.addEventListener('click', (e) => {
+      const btn = e.target.closest('.dash-filter-btn');
+      if (btn) {
+        assignmentFilter = btn.dataset.filter;
+        renderCurrentSpread();
+      }
+    });
+  }
+
+  // Bind assignment checkbox completion
+  const assignList = document.getElementById('assign-interactive-list');
+  if (assignList) {
+    assignList.addEventListener('change', async (e) => {
+      if (e.target && e.target.classList.contains('dash-assign-cb')) {
+        const item = e.target.closest('.dash-assign-item');
+        const assignId = item?.dataset?.assignId;
+        if (!assignId) return;
+
+        const isChecked = e.target.checked;
+        try {
+          await api.togglePersonalAssignmentCompletion(activeToken, assignId, isChecked);
+          const a = upcomingAssignments.find((x) => x.id === assignId);
+          if (a) a.is_completed = isChecked;
+          renderCurrentSpread();
+        } catch (err) {
+          e.target.checked = !isChecked;
+          alert(err.message || 'Failed to update assignment status');
+        }
+      }
+    });
+  }
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+   5. PRODUCTIVITY SPREAD (Daily Goals Checklist & Customizable Focus Timer)
+   ──────────────────────────────────────────────────────────────────────────── */
+function renderProductivitySpread(leftEl, rightEl) {
+  const goals = dailyGoals;
+  const completedCount = goals.filter((g) => g.is_completed).length;
+
+  // Left Page: Goals
+  leftEl.innerHTML = `
+    <div class="dash-card">
+      <div class="dash-card-header">
+        <div>
+          <h2 class="dash-card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+            Daily Study Goals
+          </h2>
+          <p class="dash-card-subtitle">${completedCount} of ${goals.length} completed today</p>
+        </div>
+      </div>
+
+      <div class="dash-goal-input-wrap">
+        <input type="text" id="prod-goal-title" class="dash-goal-input" placeholder="+ Add a study goal for today…" aria-label="New Goal" />
+        <button type="button" id="prod-add-goal-btn" class="dash-goal-add-btn">Add Goal</button>
+      </div>
+
+      <div class="dash-goal-list" id="prod-goals-list" style="max-height:360px;">
+        ${
+          goals.length > 0
+            ? goals
+                .map(
+                  (g) => `
+              <div class="dash-goal-item ${g.is_completed ? 'is-done' : ''}" data-goal-id="${g.id}">
+                <input type="checkbox" class="dash-goal-cb" ${g.is_completed ? 'checked' : ''} aria-label="${escapeHtml(g.title)}" />
+                <span class="dash-goal-text">${escapeHtml(g.title)}</span>
+                <button type="button" class="dash-goal-del-btn" style="background:none; border:none; cursor:pointer; color:var(--ink-soft); font-size:14px;" title="Delete goal">&times;</button>
+              </div>
+            `
+                )
+                .join('')
+            : '<p style="font-size:12px; color:var(--ink-soft); margin:6px 0;">No study goals added yet. Add your first goal above!</p>'
+        }
+      </div>
+    </div>
+  `;
+
+  // Right Page: Customizable Focus Timer Station
+  rightEl.innerHTML = `
+    <div class="dash-card">
+      <div class="dash-card-header">
+        <div>
+          <h2 class="dash-card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            Focus Timer Station
+          </h2>
+          <p class="dash-card-subtitle">Set custom study duration and lock in your focus</p>
+        </div>
+        <span style="font-size:12px; font-weight:600; color:var(--gold-deep);">${completedSessionsCount > 0 ? `🎉 ${completedSessionsCount} sessions completed` : ''}</span>
+      </div>
+
+      <div class="dash-timer-box">
+        <!-- Preset Duration Pills -->
+        <div class="dash-timer-presets" id="station-timer-presets">
+          <button type="button" class="dash-timer-preset-btn ${timerTargetDurationMinutes === 15 ? 'is-active' : ''}" data-mins="15">15m</button>
+          <button type="button" class="dash-timer-preset-btn ${timerTargetDurationMinutes === 25 ? 'is-active' : ''}" data-mins="25">25m (Pomodoro)</button>
+          <button type="button" class="dash-timer-preset-btn ${timerTargetDurationMinutes === 30 ? 'is-active' : ''}" data-mins="30">30m</button>
+          <button type="button" class="dash-timer-preset-btn ${timerTargetDurationMinutes === 45 ? 'is-active' : ''}" data-mins="45">45m</button>
+          <button type="button" class="dash-timer-preset-btn ${timerTargetDurationMinutes === 60 ? 'is-active' : ''}" data-mins="60">60m</button>
+        </div>
+
+        <!-- Custom minute selector -->
+        <div class="dash-timer-custom-wrap">
+          <span style="font-size:12px; color:var(--ink-soft);">Custom Minutes:</span>
+          <input type="number" id="station-timer-custom-mins" min="1" max="180" value="${timerTargetDurationMinutes}" class="dash-timer-custom-input" />
+          <button type="button" id="station-timer-set-btn" class="dash-action-btn" style="padding:6px 12px; font-size:11px;">Set</button>
+        </div>
+
+        <input type="text" id="station-timer-task" value="${escapeHtml(timerSubject)}" placeholder="What are you studying right now?" class="dash-timer-task-input" />
+
+        <div class="dash-timer-display ${timerIsRunning ? 'is-running' : ''}" id="station-timer-clock">
+          ${formatTimerSeconds(timerSecondsRemaining)}
+        </div>
+
+        <div class="dash-timer-controls">
+          <button type="button" class="dash-action-btn is-gold" id="station-timer-start-btn" style="min-width:130px;">
+            ${timerIsRunning ? 'Pause Session' : 'Start Session'}
+          </button>
+          <button type="button" class="dash-action-btn" id="station-timer-reset-btn" style="background:var(--tint); color:var(--ink);">
+            Reset
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  // Bind Productivity events
+  bindProductivityEvents();
+}
+
+function bindProductivityEvents() {
+  const addBtn = document.getElementById('prod-add-goal-btn');
+  const inp = document.getElementById('prod-goal-title');
+  if (addBtn && inp) {
+    addBtn.addEventListener('click', async () => {
+      const text = inp.value.trim();
+      if (!text) return;
+      addBtn.disabled = true;
+      try {
+        const newG = await api.createGoal(activeToken, { title: text });
+        dailyGoals.push(newG);
+        inp.value = '';
+        renderCurrentSpread();
+      } catch (e) {
+        alert(e.message || 'Failed to add goal');
+      } finally {
+        addBtn.disabled = false;
+      }
+    });
+
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addBtn.click();
+      }
+    });
+  }
+
+  const goalsList = document.getElementById('prod-goals-list');
+  if (goalsList) {
+    goalsList.addEventListener('click', async (e) => {
+      // Delete goal
+      if (e.target && e.target.classList.contains('dash-goal-del-btn')) {
+        const item = e.target.closest('.dash-goal-item');
+        const goalId = item?.dataset?.goalId;
+        if (!goalId) return;
+        try {
+          await api.deleteGoal(activeToken, goalId);
+          dailyGoals = dailyGoals.filter((g) => g.id !== goalId);
+          renderCurrentSpread();
+        } catch (err) {
+          alert(err.message || 'Failed to delete goal');
+        }
+      }
+    });
+
+    goalsList.addEventListener('change', async (e) => {
+      if (e.target && e.target.classList.contains('dash-goal-cb')) {
+        const item = e.target.closest('.dash-goal-item');
+        const goalId = item?.dataset?.goalId;
+        if (!goalId) return;
+
+        const isChecked = e.target.checked;
+        item.classList.toggle('is-done', isChecked);
+        try {
+          if (isChecked) await api.completeGoal(activeToken, goalId);
+          else await api.reopenGoal(activeToken, goalId);
+          const g = dailyGoals.find((x) => x.id === goalId);
+          if (g) g.is_completed = isChecked;
+        } catch (err) {
+          e.target.checked = !isChecked;
+          item.classList.toggle('is-done', !isChecked);
+          alert(err.message || 'Failed to update goal');
+        }
+      }
+    });
+  }
+
+  // Timer Presets
+  const presets = document.getElementById('station-timer-presets');
+  if (presets) {
+    presets.addEventListener('click', (e) => {
+      const btn = e.target.closest('.dash-timer-preset-btn');
+      if (btn) {
+        const mins = parseInt(btn.dataset.mins, 10);
+        setTimerDuration(mins);
+      }
+    });
+  }
+
+  // Custom minute button
+  const setBtn = document.getElementById('station-timer-set-btn');
+  const customInp = document.getElementById('station-timer-custom-mins');
+  if (setBtn && customInp) {
+    setBtn.addEventListener('click', () => {
+      const mins = Math.max(1, Math.min(180, parseInt(customInp.value, 10) || 25));
+      setTimerDuration(mins);
+    });
+  }
+
+  // Start / Pause button
+  const startBtn = document.getElementById('station-timer-start-btn');
+  if (startBtn) {
+    startBtn.addEventListener('click', () => {
+      toggleTimerSession();
+    });
+  }
+
+  // Reset button
+  const resetBtn = document.getElementById('station-timer-reset-btn');
+  if (resetBtn) {
+    resetBtn.addEventListener('click', () => {
+      resetTimerSession();
+    });
+  }
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+   6. SETTINGS & NOTIFICATIONS SPREAD
+   ──────────────────────────────────────────────────────────────────────────── */
+function renderSettingsSpread(leftEl, rightEl) {
+  const notifs = allNotifications;
+  let filtered = notifs;
+  if (notifFilter === 'unread') {
+    filtered = notifs.filter((n) => !n.is_read);
+  }
+
+  // Left Page: Notifications
+  leftEl.innerHTML = `
+    <div class="dash-card">
+      <div class="dash-card-header">
+        <div>
+          <h2 class="dash-card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            Notification Center
+          </h2>
+          <p class="dash-card-subtitle">In-app notifications and official announcements</p>
+        </div>
+        <button type="button" id="settings-mark-all-btn" class="dash-action-btn" style="padding:4px 10px; font-size:11px; background:var(--tint); color:var(--ink);">Mark all read</button>
+      </div>
+
+      <div class="dash-filter-tabs" id="notif-filter-tabs">
+        <button type="button" class="dash-filter-btn ${notifFilter === 'all' ? 'is-active' : ''}" data-filter="all">All (${notifs.length})</button>
+        <button type="button" class="dash-filter-btn ${notifFilter === 'unread' ? 'is-active' : ''}" data-filter="unread">Unread (${notifs.filter((n) => !n.is_read).length})</button>
+      </div>
+
+      <div class="dash-assign-list" id="notif-interactive-list" style="max-height:420px; overflow-y:auto;">
+        ${
+          filtered.length > 0
+            ? filtered
+                .map(
+                  (n) => `
+              <div class="dash-assign-item" data-notif-id="${n.id}" style="cursor:pointer;">
+                <div class="dash-assign-main">
+                  <span class="dash-assign-title">${escapeHtml(n.title)}</span>
+                  <span class="dash-assign-meta">${escapeHtml(n.message || n.body || '')}</span>
+                </div>
+                ${!n.is_read ? '<span style="width:10px; height:10px; border-radius:50%; background:var(--gold); flex-shrink:0;"></span>' : ''}
+              </div>
+            `
+                )
+                .join('')
+            : '<p style="font-size:12px; color:var(--ink-soft); padding:16px 0;">No notifications found.</p>'
+        }
+      </div>
+    </div>
+  `;
+
+  // Right Page: Profile & Identity
+  const fullName = currentUser?.full_name || 'Student';
+  const pubId = currentUser?.public_id || 'S------';
+  const email = currentUser?.email || 'student@tempest.edu';
+  const dept = currentUser?.department || 'Computer Science & Engineering';
+  const year = currentUser?.year_of_study ? `Year ${currentUser.year_of_study}` : 'Undergraduate';
+
+  rightEl.innerHTML = `
+    <div class="dash-card">
+      <div class="dash-card-header">
+        <h2 class="dash-card-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          Student Profile & Identity
+        </h2>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:12px; margin-bottom:20px;">
+        <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--rule);">
+          <span style="color:var(--ink-soft); font-size:13px;">Full Name</span>
+          <span style="font-weight:600; color:var(--ink); font-size:13px;">${escapeHtml(fullName)}</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--rule);">
+          <span style="color:var(--ink-soft); font-size:13px;">Public ID</span>
+          <span style="font-weight:600; color:var(--ink); font-size:13px;">${escapeHtml(pubId)}</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--rule);">
+          <span style="color:var(--ink-soft); font-size:13px;">Email Address</span>
+          <span style="font-weight:600; color:var(--ink); font-size:13px;">${escapeHtml(email)}</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--rule);">
+          <span style="color:var(--ink-soft); font-size:13px;">Department</span>
+          <span style="font-weight:600; color:var(--ink); font-size:13px;">${escapeHtml(dept)}</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--rule);">
+          <span style="color:var(--ink-soft); font-size:13px;">Year of Study</span>
+          <span style="font-weight:600; color:var(--ink); font-size:13px;">${escapeHtml(year)}</span>
+        </div>
+      </div>
+
+      <h3 style="font-family:var(--display); font-size:16px; margin:16px 0 8px 0;">Preferences</h3>
+      <div style="display:flex; gap:10px;">
+        <button type="button" class="dash-action-btn" id="settings-theme-toggle" style="background:var(--tint); color:var(--ink);">
+          Toggle Theme
+        </button>
+        <button type="button" class="dash-action-btn" id="settings-logout-btn" style="background:var(--danger); color:#FFFFFF;">
+          Sign Out of Tempest
+        </button>
+      </div>
+    </div>
+  `;
+
+  // Bind settings events
+  const markAllBtn = document.getElementById('settings-mark-all-btn');
+  if (markAllBtn) {
+    markAllBtn.addEventListener('click', async () => {
+      try {
+        await api.markAllNotificationsRead(activeToken);
+        allNotifications.forEach((n) => { n.is_read = true; });
+        const badge = document.getElementById('dash-notif-count');
+        if (badge) badge.style.display = 'none';
+        renderCurrentSpread();
+      } catch (err) {
+        console.error('Failed to mark all read:', err);
+      }
+    });
+  }
+
+  const notifTabs = document.getElementById('notif-filter-tabs');
+  if (notifTabs) {
+    notifTabs.addEventListener('click', (e) => {
+      const btn = e.target.closest('.dash-filter-btn');
+      if (btn) {
+        notifFilter = btn.dataset.filter;
+        renderCurrentSpread();
+      }
+    });
+  }
+
+  const notifList = document.getElementById('notif-interactive-list');
+  if (notifList) {
+    notifList.addEventListener('click', async (e) => {
+      const item = e.target.closest('.dash-assign-item');
+      const id = item?.dataset?.notifId;
+      if (!id) return;
+      try {
+        await api.markNotificationRead(activeToken, id);
+        const target = allNotifications.find((x) => x.id === id);
+        if (target) target.is_read = true;
+        renderCurrentSpread();
+      } catch (err) {}
+    });
+  }
+
+  const themeBtn = document.getElementById('settings-theme-toggle');
+  if (themeBtn) {
+    themeBtn.addEventListener('click', () => {
+      const root = document.documentElement;
+      const current = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', current);
+      try { localStorage.setItem('tempest-theme', current); } catch (e) {}
+    });
+  }
+
+  const logoutBtn = document.getElementById('settings-logout-btn');
+  if (logoutBtn) {
+    logoutBtn.addEventListener('click', () => {
+      document.getElementById('dash-btn-signout')?.click();
+    });
+  }
+}
+
+/* ────────────────────────────────────────────────────────────────────────────
+   GLOBAL ACTIONS, TAB SWITCHING & CUSTOM TIMER ENGINE
+   ──────────────────────────────────────────────────────────────────────────── */
 function setupGlobalActions() {
   // Theme toggle
   const themeBtn = document.getElementById('dash-btn-theme');
@@ -813,7 +1466,21 @@ function setupGlobalActions() {
     });
   }
 
-  // Sign out
+  // Notifications button in header: flips to settings spread
+  const notifBtn = document.getElementById('dash-btn-notifs');
+  if (notifBtn) {
+    notifBtn.addEventListener('click', () => {
+      switchTab('settings');
+    });
+  }
+
+  // Refresh top button
+  const refreshTop = document.getElementById('dash-btn-refresh');
+  if (refreshTop) {
+    refreshTop.addEventListener('click', refreshDashboardData);
+  }
+
+  // Sign out button
   const signoutBtn = document.getElementById('dash-btn-signout');
   if (signoutBtn) {
     signoutBtn.addEventListener('click', () => {
@@ -823,50 +1490,50 @@ function setupGlobalActions() {
         sessionStorage.removeItem('tempest_token');
         sessionStorage.removeItem('tempest_user');
       } catch (e) {}
-
-      const dashStage = document.getElementById('app-dashboard');
-      const loginStage = document.getElementById('stage');
-      if (dashStage) dashStage.hidden = true;
-      if (loginStage) loginStage.hidden = false;
-
       window.location.reload();
     });
   }
 
-  // Refresh top button
-  const refreshTop = document.getElementById('dash-btn-refresh');
-  if (refreshTop) {
-    refreshTop.addEventListener('click', () => {
-      refreshDashboardData();
-    });
-  }
-
-  // Tabs scroll & filter
+  // Sidebar Tab Navigation
   const tabBtns = document.querySelectorAll('.dash-tab-btn');
   tabBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
-      tabBtns.forEach((b) => b.classList.remove('is-active'));
-      btn.classList.add('is-active');
-
       const target = btn.dataset.tab;
-      const sec = document.getElementById(`sec-${target}`);
-      if (sec) {
-        sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
+      if (target) switchTab(target);
     });
   });
 
-  // Leave modal handlers
-  const leaveModal = document.getElementById('dash-leave-modal');
-  const leaveClose = document.getElementById('dash-leave-close');
-  const leaveCancel = document.getElementById('dash-leave-cancel');
-  const leaveForm = document.getElementById('dash-leave-form');
+  // Leave Modal handlers
+  setupLeaveModal();
 
-  if (leaveClose) leaveClose.addEventListener('click', () => (leaveModal.hidden = true));
-  if (leaveCancel) leaveCancel.addEventListener('click', () => (leaveModal.hidden = true));
+  // Timer Modal handlers
+  setupTimerModal();
+}
 
-  if (leaveForm) {
-    leaveForm.addEventListener('submit', async (e) => {
+function switchTab(tabName) {
+  activeTab = tabName;
+
+  // Update sidebar active button
+  const tabBtns = document.querySelectorAll('.dash-tab-btn');
+  tabBtns.forEach((b) => {
+    b.classList.toggle('is-active', b.dataset.tab === tabName);
+  });
+
+  renderCurrentSpread();
+}
+
+/* ── Leave Modal Engine ────────────────────────────────────────────────────── */
+function setupLeaveModal() {
+  const modal = document.getElementById('dash-leave-modal');
+  const closeBtn = document.getElementById('dash-leave-close');
+  const cancelBtn = document.getElementById('dash-leave-cancel');
+  const form = document.getElementById('dash-leave-form');
+
+  if (closeBtn) closeBtn.addEventListener('click', () => { modal.hidden = true; });
+  if (cancelBtn) cancelBtn.addEventListener('click', () => { modal.hidden = true; });
+
+  if (form) {
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const statusEl = document.getElementById('dash-leave-status');
       const submitBtn = document.getElementById('dash-leave-submit');
@@ -902,8 +1569,8 @@ function setupGlobalActions() {
         }
 
         setTimeout(() => {
-          leaveModal.hidden = true;
-          leaveForm.reset();
+          modal.hidden = true;
+          form.reset();
           refreshDashboardData();
         }, 1200);
       } catch (err) {
@@ -914,53 +1581,6 @@ function setupGlobalActions() {
       } finally {
         submitBtn.disabled = false;
         submitBtn.textContent = 'Submit Request';
-      }
-    });
-  }
-
-  // Timer modal handlers
-  const timerModal = document.getElementById('dash-timer-modal');
-  const timerClose = document.getElementById('dash-timer-close');
-  const timerStartBtn = document.getElementById('dash-timer-start-btn');
-  const timerResetBtn = document.getElementById('dash-timer-reset-btn');
-
-  if (timerClose) timerClose.addEventListener('click', () => (timerModal.hidden = true));
-
-  if (timerStartBtn) {
-    timerStartBtn.addEventListener('click', () => {
-      if (timerIsRunning) {
-        // Pause
-        clearInterval(pomodoroTimer);
-        timerIsRunning = false;
-        timerStartBtn.textContent = 'Resume Session';
-      } else {
-        // Start
-        timerIsRunning = true;
-        timerStartBtn.textContent = 'Pause Session';
-        pomodoroTimer = setInterval(() => {
-          if (timerSecondsRemaining > 0) {
-            timerSecondsRemaining--;
-            updateTimerDisplay();
-          } else {
-            clearInterval(pomodoroTimer);
-            timerIsRunning = false;
-            timerStartBtn.textContent = 'Session Complete! 🎉';
-            timerStartBtn.disabled = true;
-          }
-        }, 1000);
-      }
-    });
-  }
-
-  if (timerResetBtn) {
-    timerResetBtn.addEventListener('click', () => {
-      clearInterval(pomodoroTimer);
-      timerIsRunning = false;
-      timerSecondsRemaining = 25 * 60;
-      updateTimerDisplay();
-      if (timerStartBtn) {
-        timerStartBtn.textContent = 'Start Session';
-        timerStartBtn.disabled = false;
       }
     });
   }
@@ -978,17 +1598,199 @@ function openLeaveModal() {
   if (endInp) endInp.value = today;
 }
 
-function openTimerModal() {
+/* ── Customizable Focus Timer Engine ───────────────────────────────────────── */
+function setupTimerModal() {
   const modal = document.getElementById('dash-timer-modal');
-  if (modal) modal.hidden = false;
+  const closeBtn = document.getElementById('dash-timer-close');
+  const presets = document.getElementById('modal-timer-presets');
+  const customInp = document.getElementById('modal-timer-custom-mins');
+  const setBtn = document.getElementById('modal-timer-set-btn');
+  const startBtn = document.getElementById('modal-timer-start-btn');
+  const resetBtn = document.getElementById('modal-timer-reset-btn');
+
+  if (closeBtn) closeBtn.addEventListener('click', () => { modal.hidden = true; });
+
+  if (presets) {
+    presets.addEventListener('click', (e) => {
+      const btn = e.target.closest('.dash-timer-preset-btn');
+      if (btn) {
+        presets.querySelectorAll('.dash-timer-preset-btn').forEach((b) => b.classList.remove('is-active'));
+        btn.classList.add('is-active');
+        const mins = parseInt(btn.dataset.mins, 10);
+        if (customInp) customInp.value = mins;
+        setTimerDuration(mins);
+      }
+    });
+  }
+
+  if (setBtn && customInp) {
+    setBtn.addEventListener('click', () => {
+      const mins = Math.max(1, Math.min(180, parseInt(customInp.value, 10) || 25));
+      if (presets) {
+        presets.querySelectorAll('.dash-timer-preset-btn').forEach((b) => {
+          b.classList.toggle('is-active', parseInt(b.dataset.mins, 10) === mins);
+        });
+      }
+      setTimerDuration(mins);
+    });
+  }
+
+  if (startBtn) {
+    startBtn.addEventListener('click', () => {
+      toggleTimerSession();
+      updateAllTimerDisplays();
+    });
+  }
+
+  if (resetBtn) {
+    resetBtn.addEventListener('click', () => {
+      resetTimerSession();
+      updateAllTimerDisplays();
+    });
+  }
 }
 
-function updateTimerDisplay() {
-  const clock = document.getElementById('dash-timer-clock');
-  if (!clock) return;
-  const mins = Math.floor(timerSecondsRemaining / 60);
-  const secs = timerSecondsRemaining % 60;
-  clock.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+function openTimerModal() {
+  const modal = document.getElementById('dash-timer-modal');
+  if (!modal) return;
+  modal.hidden = false;
+  updateAllTimerDisplays();
+}
+
+function setTimerDuration(minutes) {
+  timerTargetDurationMinutes = minutes;
+  timerSecondsRemaining = minutes * 60;
+  if (timerIsRunning) {
+    clearInterval(timerInterval);
+    timerIsRunning = false;
+  }
+  updateAllTimerDisplays();
+}
+
+function toggleTimerSession() {
+  if (timerIsRunning) {
+    // Pause
+    clearInterval(timerInterval);
+    timerIsRunning = false;
+    if (activeToken) api.pauseTimer(activeToken).catch(() => {});
+  } else {
+    // Start
+    timerIsRunning = true;
+    const taskInp = document.getElementById('station-timer-task') || document.getElementById('modal-timer-task');
+    if (taskInp) timerSubject = taskInp.value.trim();
+
+    if (activeToken) {
+      api.configureTimer(activeToken, timerTargetDurationMinutes, timerSubject).catch(() => {});
+      api.startTimer(activeToken).catch(() => {});
+    }
+
+    timerInterval = setInterval(() => {
+      if (timerSecondsRemaining > 0) {
+        timerSecondsRemaining--;
+        updateAllTimerDisplays();
+      } else {
+        clearInterval(timerInterval);
+        timerIsRunning = false;
+        completedSessionsCount++;
+        alert(`Focus session complete! 🎉 Great job studying ${timerSubject || 'your coursework'}.`);
+        updateAllTimerDisplays();
+      }
+    }, 1000);
+  }
+  updateAllTimerDisplays();
+}
+
+function resetTimerSession() {
+  clearInterval(timerInterval);
+  timerIsRunning = false;
+  timerSecondsRemaining = timerTargetDurationMinutes * 60;
+  updateAllTimerDisplays();
+}
+
+function updateAllTimerDisplays() {
+  const timeStr = formatTimerSeconds(timerSecondsRemaining);
+
+  const modalClock = document.getElementById('modal-timer-clock');
+  const modalStartBtn = document.getElementById('modal-timer-start-btn');
+  if (modalClock) modalClock.textContent = timeStr;
+  if (modalStartBtn) modalStartBtn.textContent = timerIsRunning ? 'Pause Session' : 'Start Session';
+
+  const stationClock = document.getElementById('station-timer-clock');
+  const stationStartBtn = document.getElementById('station-timer-start-btn');
+  if (stationClock) {
+    stationClock.textContent = timeStr;
+    stationClock.classList.toggle('is-running', timerIsRunning);
+  }
+  if (stationStartBtn) stationStartBtn.textContent = timerIsRunning ? 'Pause Session' : 'Start Session';
+}
+
+function formatTimerSeconds(totalSecs) {
+  const m = Math.floor(totalSecs / 60);
+  const s = totalSecs % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+/* ── Helper Utilities ──────────────────────────────────────────────────────── */
+function getFilteredTimetable(dayIdx) {
+  if (!currentTimetable || currentTimetable.length === 0) return [];
+  const daysOfWeek = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const targetDay = daysOfWeek[dayIdx]?.toLowerCase();
+
+  return currentTimetable.filter((slot) => {
+    if (!slot) return false;
+    const d = (slot.day_of_week || '').toLowerCase();
+    return d.includes(targetDay) || (slot.date && new Date(slot.date).getDay() === dayIdx);
+  });
+}
+
+function renderPeriodsList(periods) {
+  if (!periods || periods.length === 0) {
+    return `
+      <div style="text-align:center; padding:28px 16px; background:var(--tint); border-radius:8px; border:1px solid var(--rule);">
+        <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="var(--ink-soft)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom:8px;"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        <p style="font-size:13px; font-weight:600; margin:0 0 4px 0; color:var(--ink);">No Scheduled Classes</p>
+        <p style="font-size:12px; color:var(--ink-soft); margin:0;">No lectures scheduled for this day.</p>
+      </div>
+    `;
+  }
+
+  const now = new Date();
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+
+  return periods
+    .map((period) => {
+      const [sH, sM] = (period.start_time || '09:00').split(':').map(Number);
+      const [eH, eM] = (period.end_time || '10:00').split(':').map(Number);
+      const startMin = sH * 60 + sM;
+      const endMin = eH * 60 + eM;
+
+      let cardState = 'is-upcoming';
+      if (nowMinutes >= endMin) cardState = 'is-past';
+      else if (nowMinutes >= startMin && nowMinutes < endMin) cardState = 'is-current';
+
+      return `
+      <div class="dash-period-card ${cardState}">
+        <div class="dash-period-time">
+          <span>${period.start_time}</span>
+          <span class="dash-period-time-end">${period.end_time}</span>
+        </div>
+        <div class="dash-period-bar"></div>
+        <div class="dash-period-info">
+          <div class="dash-period-title">${escapeHtml(period.subject || period.class_name)}</div>
+          <div class="dash-period-meta">
+            <span>${period.room ? `📍 ${escapeHtml(period.room)}` : '📍 Lecture Hall'}</span>
+            <span>${period.teacher_name ? `👨‍🏫 ${escapeHtml(period.teacher_name)}` : ''}</span>
+          </div>
+        </div>
+        <div>
+          <span class="dash-badge ${cardState === 'is-current' ? 'dash-badge-pending' : 'dash-badge-submitted'}">
+            ${cardState === 'is-current' ? 'Live Now' : cardState === 'is-past' ? 'Finished' : 'Upcoming'}
+          </span>
+        </div>
+      </div>
+    `;
+    })
+    .join('');
 }
 
 function populateClassesDropdown() {
@@ -1030,4 +1832,3 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;');
 }
-

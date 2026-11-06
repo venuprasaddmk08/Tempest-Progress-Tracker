@@ -175,6 +175,14 @@ export const api = {
     });
   },
 
+  calculateAttendanceShortage(token, payload = {}) {
+    return request('/analytics/attendance/calculator', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload),
+    });
+  },
+
   // Assignments
   getUpcomingAssignments(token) {
     return request('/assignments/upcoming', {
