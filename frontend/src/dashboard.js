@@ -25,6 +25,8 @@ let leaveBoard = [];
 let allAnnouncements = [];
 let examHistory = null;
 let upcomingExams = [];
+let studentInvitations = [];
+let timetableSearchQuery = '';
 
 // Navigation State
 let activeTab = 'overview'; // 'overview' | 'attendance' | 'timetable' | 'assignments' | 'productivity' | 'settings'
@@ -271,6 +273,86 @@ function renderInitialShell() {
         </div>
       </div>
     </div>
+
+    <!-- Create Class Modal -->
+    <div id="dash-create-class-modal" class="dash-modal-backdrop" hidden>
+      <div class="dash-modal-box">
+        <button type="button" class="dash-modal-close" id="dash-create-class-close">&times;</button>
+        <h3 class="dash-modal-title">Create Classroom Group</h3>
+        <p class="dash-modal-desc">Establish a class section to organize student rosters, manage period attendance, and track syllabus progress.</p>
+        <form id="dash-create-class-form">
+          <div style="margin-bottom:12px;">
+            <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px; color:var(--ink);">Class Name *</label>
+            <input type="text" id="create-class-name" required placeholder="e.g. Computer Networks - Section A" style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid var(--field-line); background:var(--paper); color:var(--ink);" />
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px;">
+            <div>
+              <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px; color:var(--ink);">Subject Code / Name *</label>
+              <input type="text" id="create-class-subject" required placeholder="e.g. CS301" style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid var(--field-line); background:var(--paper); color:var(--ink);" />
+            </div>
+            <div>
+              <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px; color:var(--ink);">Section</label>
+              <input type="text" id="create-class-section" placeholder="e.g. Sec-A" style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid var(--field-line); background:var(--paper); color:var(--ink);" />
+            </div>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px;">
+            <div>
+              <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px; color:var(--ink);">Academic Year</label>
+              <input type="text" id="create-class-year" placeholder="e.g. 2025-26" style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid var(--field-line); background:var(--paper); color:var(--ink);" />
+            </div>
+            <div>
+              <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px; color:var(--ink);">Description (Optional)</label>
+              <input type="text" id="create-class-desc" placeholder="e.g. 5th Semester Core" style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid var(--field-line); background:var(--paper); color:var(--ink);" />
+            </div>
+          </div>
+          <div style="display:flex; justify-content:flex-end; gap:8px;">
+            <button type="button" class="dash-action-btn" id="dash-create-class-cancel" style="background:var(--tint); color:var(--ink);">Cancel</button>
+            <button type="submit" class="dash-action-btn is-gold" id="dash-create-class-submit">Create Class</button>
+          </div>
+          <p id="dash-create-class-status" style="font-size:12px; margin-top:8px;"></p>
+        </form>
+      </div>
+    </div>
+
+    <!-- Invite Student Modal -->
+    <div id="dash-invite-student-modal" class="dash-modal-backdrop" hidden>
+      <div class="dash-modal-box">
+        <button type="button" class="dash-modal-close" id="dash-invite-student-close">&times;</button>
+        <h3 class="dash-modal-title">Invite Student to Class</h3>
+        <p class="dash-modal-desc">Send an invitation to a student using their Public ID (e.g. S000001) or institutional email. They can accept or decline in their portal.</p>
+        <form id="dash-invite-student-form">
+          <div style="margin-bottom:12px;">
+            <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px; color:var(--ink);">Target Class</label>
+            <select id="modal-invite-class-select" required style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid var(--field-line); background:var(--paper); color:var(--ink);">
+            </select>
+          </div>
+          <div style="margin-bottom:16px;">
+            <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px; color:var(--ink);">Student Public ID or Email *</label>
+            <input type="text" id="modal-invite-identifier" required placeholder="e.g. S123456 or student@institution.edu" style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid var(--field-line); background:var(--paper); color:var(--ink);" />
+          </div>
+          <div style="display:flex; justify-content:flex-end; gap:8px;">
+            <button type="button" class="dash-action-btn" id="dash-invite-student-cancel" style="background:var(--tint); color:var(--ink);">Cancel</button>
+            <button type="submit" class="dash-action-btn is-gold" id="dash-invite-student-submit">Send Invitation</button>
+          </div>
+          <p id="dash-invite-student-status" style="font-size:12px; margin-top:8px;"></p>
+        </form>
+      </div>
+    </div>
+
+    <!-- Class Roster Modal -->
+    <div id="dash-roster-modal" class="dash-modal-backdrop" hidden>
+      <div class="dash-modal-box" style="max-width:600px;">
+        <button type="button" class="dash-modal-close" id="dash-roster-close">&times;</button>
+        <h3 class="dash-modal-title" id="dash-roster-title">Class Roster</h3>
+        <p class="dash-modal-desc" id="dash-roster-subtitle">Enrolled students and membership statuses.</p>
+        <div id="dash-roster-content" style="max-height:360px; overflow-y:auto; margin-top:12px;">
+          <!-- Loaded dynamically -->
+        </div>
+        <div style="display:flex; justify-content:flex-end; margin-top:16px;">
+          <button type="button" class="dash-action-btn" id="dash-roster-done" style="background:var(--tint); color:var(--ink);">Close</button>
+        </div>
+      </div>
+    </div>
   `;
 }
 
@@ -306,7 +388,7 @@ export async function refreshDashboardData() {
     }
 
     // Student Data Loading
-    const [dashboardRes, timetableRes, goalsRes, assignmentsRes, notifsRes, myClassesRes, annRes, examsRes, marksRes] =
+    const [dashboardRes, timetableRes, goalsRes, assignmentsRes, notifsRes, myClassesRes, annRes, examsRes, marksRes, invRes] =
       await Promise.allSettled([
         api.getStudentDashboard(activeToken),
         api.getStudentTimetable(activeToken, todayStr, 14),
@@ -317,6 +399,7 @@ export async function refreshDashboardData() {
         api.getAnnouncements(activeToken, 10),
         api.getUpcomingExams(activeToken),
         api.getExamHistory(activeToken),
+        api.getStudentInvitations ? api.getStudentInvitations(activeToken) : Promise.resolve([]),
       ]);
 
     if (dashboardRes.status === 'fulfilled') dashboardData = dashboardRes.value;
@@ -328,6 +411,7 @@ export async function refreshDashboardData() {
     allAnnouncements = annRes.status === 'fulfilled' ? annRes.value || [] : [];
     upcomingExams = examsRes.status === 'fulfilled' ? examsRes.value || [] : [];
     if (marksRes.status === 'fulfilled') examHistory = marksRes.value;
+    if (invRes.status === 'fulfilled') studentInvitations = invRes.value || [];
 
     renderHeader();
     renderCurrentSpread();
@@ -1050,35 +1134,45 @@ function renderTimetableSpread(leftEl, rightEl) {
       <table class="dash-data-table">
         <thead>
           <tr>
-            <th>Period</th>
+            <th>Hour</th>
             <th>Timing</th>
-            <th>Type</th>
+            <th>Activity</th>
           </tr>
         </thead>
         <tbody>
-          <tr><td>Period 1</td><td>09:00 &ndash; 09:55</td><td>Lecture</td></tr>
-          <tr><td>Period 2</td><td>10:00 &ndash; 10:55</td><td>Lecture</td></tr>
-          <tr><td>Period 3</td><td>11:00 &ndash; 11:55</td><td>Lecture</td></tr>
-          <tr><td>Lunch</td><td>12:00 &ndash; 13:00</td><td>Interval</td></tr>
-          <tr><td>Period 4</td><td>13:00 &ndash; 13:55</td><td>Laboratory / Tutorial</td></tr>
-          <tr><td>Period 5</td><td>14:00 &ndash; 14:55</td><td>Laboratory / Tutorial</td></tr>
-          <tr><td>Period 6</td><td>15:00 &ndash; 15:55</td><td>Lecture</td></tr>
-          <tr><td>Period 7</td><td>16:00 &ndash; 16:45</td><td>Lecture / Study</td></tr>
+          <tr><td>Hour 1</td><td>09:00 &ndash; 09:50</td><td>Lecture Period</td></tr>
+          <tr><td>Hour 2</td><td>09:50 &ndash; 10:40</td><td>Lecture Period</td></tr>
+          <tr><td>Hour 3</td><td>10:40 &ndash; 11:30</td><td>Lecture Period</td></tr>
+          <tr><td>Hour 4</td><td>11:30 &ndash; 12:20</td><td>Lecture / Tutorial</td></tr>
+          <tr><td>Hour 5</td><td>12:20 &ndash; 14:00</td><td>Lunch Interval</td></tr>
+          <tr><td>Hour 6</td><td>14:00 &ndash; 14:50</td><td>Laboratory / Lecture</td></tr>
+          <tr><td>Hour 7</td><td>14:50 &ndash; 15:40</td><td>Laboratory / Lecture</td></tr>
+          <tr><td>Hour 8</td><td>15:40 &ndash; 16:30</td><td>Study &amp; Seminar</td></tr>
         </tbody>
       </table>
     </div>
   `;
 
-  // Right Page: Detailed Class Periods for Selected Day
+  // Right Page: Detailed Class Periods for Selected Day with Search/Filter input
   rightEl.innerHTML = `
     <div class="dash-card">
-      <div class="dash-card-header">
+      <div class="dash-card-header" style="flex-wrap:wrap; gap:8px;">
         <div>
           <h2 class="dash-card-title">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
             ${daysOfWeek[selectedTimetableDay]} Schedule
           </h2>
           <p class="dash-card-subtitle">Assigned faculty and lecture rooms</p>
+        </div>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <input
+            type="text"
+            id="timetable-search-input"
+            value="${escapeHtml(timetableSearchQuery)}"
+            placeholder="Type class or subject name…"
+            style="padding:5px 9px; font-size:12px; border:1px solid var(--field-line); border-radius:6px; background:var(--paper); color:var(--ink); width:170px;"
+          />
+          ${timetableSearchQuery ? `<button type="button" id="timetable-search-clear" style="background:none; border:none; cursor:pointer; color:var(--ink-soft); font-size:13px;" title="Clear filter">&times;</button>` : ''}
         </div>
       </div>
 
@@ -1097,6 +1191,25 @@ function renderTimetableSpread(leftEl, rightEl) {
         selectedTimetableDay = parseInt(btn.dataset.day, 10);
         renderCurrentSpread();
       }
+    });
+  }
+
+  // Bind timetable search filter input
+  const searchInput = document.getElementById('timetable-search-input');
+  if (searchInput) {
+    searchInput.addEventListener('input', (e) => {
+      timetableSearchQuery = e.target.value;
+      const filtered = getFilteredTimetable(selectedTimetableDay);
+      const timelineEl = rightEl.querySelector('.dash-periods-timeline');
+      if (timelineEl) timelineEl.innerHTML = renderPeriodsList(filtered);
+    });
+  }
+
+  const searchClear = document.getElementById('timetable-search-clear');
+  if (searchClear) {
+    searchClear.addEventListener('click', () => {
+      timetableSearchQuery = '';
+      renderCurrentSpread();
     });
   }
 }
@@ -1742,47 +1855,73 @@ function renderStudentClassesSpread(leftEl, rightEl) {
     </div>
   `;
 
-  // Right Page: Enrollment Overview & Quick Guide
+  // Right Page: Pending Invitations & Enrollment Guide
+  const pendingInvs = studentInvitations.filter((inv) => inv.status === 'pending');
+
   rightEl.innerHTML = `
+    <!-- Pending Class Invitations Section -->
     <div class="dash-card">
+      <div class="dash-card-header">
+        <div>
+          <h2 class="dash-card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+            Class Invitations
+          </h2>
+          <p class="dash-card-subtitle">Invitations sent by faculty members</p>
+        </div>
+        <span class="dash-badge ${pendingInvs.length > 0 ? 'dash-badge-pending' : 'dash-badge-submitted'}">${pendingInvs.length} Pending</span>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:10px; max-height:220px; overflow-y:auto; margin-bottom:14px;">
+        ${
+          pendingInvs.length > 0
+            ? pendingInvs
+                .map((inv) => `
+                <div class="dash-assign-item" style="flex-direction:column; align-items:flex-start; gap:8px;">
+                  <div style="display:flex; justify-content:space-between; width:100%; align-items:center;">
+                    <strong style="color:var(--ink); font-size:14px;">${escapeHtml(inv.class_name)}</strong>
+                    <span style="font-size:11px; color:var(--ink-soft);">${escapeHtml(inv.subject || '')}</span>
+                  </div>
+                  <div style="font-size:12px; color:var(--ink-soft);">
+                    Invited by: <strong>${escapeHtml(inv.inviter_name || 'Faculty')}</strong>
+                  </div>
+                  <div style="display:flex; gap:8px; align-self:flex-end;">
+                    <button type="button" class="dash-action-btn is-gold btn-inv-action" data-action="accept" data-id="${inv.id}" style="padding:4px 10px; font-size:11px;">
+                      Accept Invite
+                    </button>
+                    <button type="button" class="dash-action-btn btn-inv-action" data-action="decline" data-id="${inv.id}" style="padding:4px 10px; font-size:11px; background:var(--tint); color:var(--ink);">
+                      Decline
+                    </button>
+                  </div>
+                </div>
+              `)
+                .join('')
+            : '<p style="font-size:12px; color:var(--ink-soft); margin:4px 0;">No pending classroom invitations.</p>'
+        }
+      </div>
+    </div>
+
+    <!-- Enrollment Guide -->
+    <div class="dash-card" style="margin-top:12px;">
       <div class="dash-card-header">
         <div>
           <h2 class="dash-card-title">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
             Enrollment Guide
           </h2>
-          <p class="dash-card-subtitle">Class participation & attendance rules</p>
         </div>
       </div>
 
-      <div style="display:flex; flex-direction:column; gap:14px; font-size:13px; line-height:1.6; color:var(--ink);">
-        <div style="background:var(--tint); padding:12px; border-radius:8px;">
-          <h4 style="font-family:var(--display); font-size:14px; margin-bottom:4px; color:var(--ink);">Student ID & Invitations</h4>
-          <p style="color:var(--ink-soft); font-size:12px; margin:0;">
-            Share your Public Student ID <strong>${escapeHtml(currentUser?.public_id || 'S------')}</strong> with your subject instructor to be enrolled in their digital roster.
-          </p>
-        </div>
-
-        <div style="background:var(--tint); padding:12px; border-radius:8px;">
-          <h4 style="font-family:var(--display); font-size:14px; margin-bottom:4px; color:var(--ink);">Statutory 80% Attendance Requirement</h4>
-          <p style="color:var(--ink-soft); font-size:12px; margin:0;">
-            Every enrolled class tracks individual lecture period attendances. You must maintain at least <strong>80% attendance</strong> across every enrolled subject to sit for final semester examinations.
-          </p>
-        </div>
-
-        <div style="background:var(--tint); padding:12px; border-radius:8px;">
-          <h4 style="font-family:var(--display); font-size:14px; margin-bottom:4px; color:var(--ink);">Leave of Absence</h4>
-          <p style="color:var(--ink-soft); font-size:12px; margin:0;">
-            Use the <strong>Apply Leave</strong> button from the overview planner to submit an official absence request for any enrolled class before or during leave periods.
-          </p>
-        </div>
-
-        <div style="margin-top:10px; display:flex; gap:10px;">
-          <button type="button" class="dash-action-btn is-gold" id="btn-classes-leave-apply">
-            Apply Leave for Class
+      <div style="display:flex; flex-direction:column; gap:10px; font-size:12px; line-height:1.5; color:var(--ink);">
+        <p style="margin:0; color:var(--ink-soft);">
+          Provide your Public Student ID <strong>${escapeHtml(currentUser?.public_id || 'S------')}</strong> to your teacher. Once invited, you can accept above to join their roster and start tracking attendance.
+        </p>
+        <div style="display:flex; gap:10px; margin-top:4px;">
+          <button type="button" class="dash-action-btn is-gold" id="btn-classes-leave-apply" style="font-size:11px; padding:5px 10px;">
+            Apply Leave
           </button>
-          <button type="button" class="dash-action-btn" id="btn-classes-att-flip" style="background:var(--btn); color:var(--btn-fg);">
-            View Subject Attendance
+          <button type="button" class="dash-action-btn" id="btn-classes-att-flip" style="background:var(--btn); color:var(--btn-fg); font-size:11px; padding:5px 10px;">
+            View Attendance
           </button>
         </div>
       </div>
@@ -1791,6 +1930,27 @@ function renderStudentClassesSpread(leftEl, rightEl) {
 
   document.getElementById('btn-classes-leave-apply')?.addEventListener('click', openLeaveModal);
   document.getElementById('btn-classes-att-flip')?.addEventListener('click', () => switchTab('attendance'));
+
+  // Bind invitation accept/decline buttons
+  rightEl.querySelectorAll('.btn-inv-action').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.id;
+      const action = btn.dataset.action;
+      btn.disabled = true;
+      try {
+        if (action === 'accept') {
+          await api.acceptInvitation(activeToken, id);
+          alert('You have joined the class!');
+        } else {
+          await api.declineInvitation(activeToken, id);
+        }
+        await refreshDashboardData();
+      } catch (err) {
+        alert('Action failed: ' + (err.message || 'Error'));
+        btn.disabled = false;
+      }
+    });
+  });
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -1950,7 +2110,7 @@ function renderTeacherClassesSpread(leftEl, rightEl) {
 
   leftEl.innerHTML = `
     <div class="dash-card">
-      <div class="dash-card-header">
+      <div class="dash-card-header" style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px;">
         <div>
           <h2 class="dash-card-title">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -1958,7 +2118,12 @@ function renderTeacherClassesSpread(leftEl, rightEl) {
           </h2>
           <p class="dash-card-subtitle">Active classes under your faculty supervision</p>
         </div>
-        <span class="dash-badge dash-badge-submitted">${classes.length} Classes</span>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span class="dash-badge dash-badge-submitted">${classes.length} Classes</span>
+          <button type="button" class="dash-action-btn is-gold" id="btn-teacher-create-class" style="padding:5px 12px; font-size:12px; white-space:nowrap;">
+            + Create Class
+          </button>
+        </div>
       </div>
 
       <div style="display:flex; flex-direction:column; gap:12px; max-height:480px; overflow-y:auto; padding-right:4px;">
@@ -1994,19 +2159,81 @@ function renderTeacherClassesSpread(leftEl, rightEl) {
                     <strong style="color:var(--gold-deep);">${cls.is_owner ? 'Primary Owner' : 'Shared Faculty'}</strong>
                   </div>
                 </div>
+                <div style="display:flex; justify-content:flex-end; gap:8px; width:100%; margin-top:2px;">
+                  <button type="button" class="dash-action-btn btn-class-roster" data-class-id="${cls.id}" data-class-name="${escapeHtml(cls.name)}" style="background:var(--tint); color:var(--ink); padding:4px 10px; font-size:11px;">
+                    View Roster (${cls.student_count ?? 0})
+                  </button>
+                  <button type="button" class="dash-action-btn is-gold btn-class-invite" data-class-id="${cls.id}" data-class-name="${escapeHtml(cls.name)}" style="padding:4px 10px; font-size:11px;">
+                    + Invite Student
+                  </button>
+                </div>
               </div>
             `;
                 })
                 .join('')
-            : '<p style="font-size:13px; color:var(--ink-soft); padding:30px 0; text-align:center;">No classes created yet. Use Tempest API or administration console to initialize your classroom groups.</p>'
+            : `
+            <div style="text-align:center; padding:36px 16px;">
+              <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="color:var(--ink-soft); margin-bottom:12px;"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              <h3 style="font-family:var(--display); font-size:16px; margin-bottom:6px;">No Classes Created Yet</h3>
+              <p style="font-size:13px; color:var(--ink-soft); max-width:340px; margin:0 auto 16px auto;">
+                Create your first classroom group to manage enrolled student rosters, track attendance thresholds, and distribute period schedules.
+              </p>
+              <button type="button" class="dash-action-btn is-gold" id="btn-teacher-create-first-class" style="font-size:13px; padding:8px 18px;">
+                + Create Your First Class
+              </button>
+            </div>
+            `
         }
       </div>
     </div>
   `;
 
-  // Right Page: Classroom Management Guide
+  // Right Page: Quick Student Invitation & Classroom Guidelines
   rightEl.innerHTML = `
+    <!-- Quick Student Invitation Section -->
     <div class="dash-card">
+      <div class="dash-card-header">
+        <div>
+          <h2 class="dash-card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+            Quick Student Invitation
+          </h2>
+          <p class="dash-card-subtitle">Invite students directly into your classroom roster</p>
+        </div>
+      </div>
+
+      ${
+        classes.length > 0
+          ? `
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <div>
+            <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px; color:var(--ink);">Target Class</label>
+            <select id="quick-invite-class-select" style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid var(--field-line); background:var(--paper); color:var(--ink); font-size:13px;">
+              ${classes.map((c) => `<option value="${c.id}">${escapeHtml(c.name)} (${escapeHtml(c.subject)})</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px; color:var(--ink);">Student Public ID or Email</label>
+            <input type="text" id="quick-invite-identifier" placeholder="e.g. S000001 or student@institution.edu" style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid var(--field-line); background:var(--paper); color:var(--ink); font-size:13px;" />
+          </div>
+          <div style="display:flex; justify-content:flex-end;">
+            <button type="button" class="dash-action-btn is-gold" id="btn-quick-invite-send" style="padding:6px 14px; font-size:12px;">
+              Send Invitation
+            </button>
+          </div>
+          <p id="quick-invite-status" style="font-size:12px; margin:4px 0 0 0; min-height:16px;"></p>
+        </div>
+        `
+          : `
+        <p style="font-size:13px; color:var(--ink-soft); margin:0;">
+          Create a class group on the left to start sending enrollment invitations to students.
+        </p>
+        `
+      }
+    </div>
+
+    <!-- Classroom Management Guidelines -->
+    <div class="dash-card" style="margin-top:12px;">
       <div class="dash-card-header">
         <div>
           <h2 class="dash-card-title">
@@ -2017,39 +2244,97 @@ function renderTeacherClassesSpread(leftEl, rightEl) {
         </div>
       </div>
 
-      <div style="display:flex; flex-direction:column; gap:14px; font-size:13px; line-height:1.6; color:var(--ink);">
-        <div style="background:var(--tint); padding:12px; border-radius:8px;">
-          <h4 style="font-family:var(--display); font-size:14px; margin-bottom:4px; color:var(--ink);">Enrolling Students</h4>
-          <p style="color:var(--ink-soft); font-size:12px; margin:0;">
-            Students can be invited to your classes using their Public ID (e.g. <code>S000001</code>) or registered institutional email address.
-          </p>
+      <div style="display:flex; flex-direction:column; gap:10px; font-size:12px; line-height:1.5; color:var(--ink);">
+        <div style="background:var(--tint); padding:10px; border-radius:6px;">
+          <strong style="color:var(--ink); display:block; margin-bottom:2px;">Enrolling Students</strong>
+          <span style="color:var(--ink-soft);">
+            Students can be invited using their Public ID (e.g. <code>S000001</code>) or email. They receive a notification in their portal with Accept and Decline options.
+          </span>
         </div>
 
-        <div style="background:var(--tint); padding:12px; border-radius:8px;">
-          <h4 style="font-family:var(--display); font-size:14px; margin-bottom:4px; color:var(--ink);">Attendance Verification</h4>
-          <p style="color:var(--ink-soft); font-size:12px; margin:0;">
+        <div style="background:var(--tint); padding:10px; border-radius:6px;">
+          <strong style="color:var(--ink); display:block; margin-bottom:2px;">Attendance Verification</strong>
+          <span style="color:var(--ink-soft);">
             Period attendance records are verified against student rosters. All attendance changes update the student's 80% statutory threshold compliance in real-time.
-          </p>
+          </span>
         </div>
 
-        <div style="background:var(--tint); padding:12px; border-radius:8px;">
-          <h4 style="font-family:var(--display); font-size:14px; margin-bottom:4px; color:var(--ink);">Leave Review Window</h4>
-          <p style="color:var(--ink-soft); font-size:12px; margin:0;">
+        <div style="background:var(--tint); padding:10px; border-radius:6px;">
+          <strong style="color:var(--ink); display:block; margin-bottom:2px;">Leave Review Window</strong>
+          <span style="color:var(--ink-soft);">
             Submitted student leave requests are placed on your Leave Board with an automatic 10-hour decision window before review expires.
-          </p>
+          </span>
         </div>
 
-        <div style="margin-top:10px; display:flex; gap:10px;">
-          <button type="button" class="dash-action-btn is-gold" id="btn-classes-to-leaves">
+        <div style="display:flex; gap:10px; margin-top:4px;">
+          <button type="button" class="dash-action-btn is-gold" id="btn-classes-to-leaves" style="font-size:11px; padding:5px 10px;">
             Go to Leave Board
           </button>
-          <button type="button" class="dash-action-btn" id="btn-classes-to-tt" style="background:var(--btn); color:var(--btn-fg);">
+          <button type="button" class="dash-action-btn" id="btn-classes-to-tt" style="background:var(--btn); color:var(--btn-fg); font-size:11px; padding:5px 10px;">
             Teaching Timetable
           </button>
         </div>
       </div>
     </div>
   `;
+
+  // Bind Create Class triggers
+  document.getElementById('btn-teacher-create-class')?.addEventListener('click', openCreateClassModal);
+  document.getElementById('btn-teacher-create-first-class')?.addEventListener('click', openCreateClassModal);
+
+  // Bind class-level Invite and Roster buttons
+  leftEl.querySelectorAll('.btn-class-invite').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      openInviteStudentModal(btn.dataset.classId);
+    });
+  });
+
+  leftEl.querySelectorAll('.btn-class-roster').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      openRosterModal(btn.dataset.classId, btn.dataset.className);
+    });
+  });
+
+  // Bind Quick Student Invite on right page
+  const quickSendBtn = document.getElementById('btn-quick-invite-send');
+  if (quickSendBtn) {
+    quickSendBtn.addEventListener('click', async () => {
+      const classId = document.getElementById('quick-invite-class-select')?.value;
+      const identInput = document.getElementById('quick-invite-identifier');
+      const identifier = identInput?.value.trim();
+      const statusEl = document.getElementById('quick-invite-status');
+
+      if (!classId || !identifier) {
+        if (statusEl) {
+          statusEl.style.color = 'var(--danger)';
+          statusEl.textContent = 'Please choose a class and enter a student ID or email.';
+        }
+        return;
+      }
+
+      quickSendBtn.disabled = true;
+      quickSendBtn.textContent = 'Sending…';
+      if (statusEl) statusEl.textContent = '';
+
+      try {
+        await api.inviteStudentToClass(activeToken, classId, identifier);
+        if (statusEl) {
+          statusEl.style.color = '#2E7D32';
+          statusEl.textContent = `Invitation sent to ${identifier}!`;
+        }
+        if (identInput) identInput.value = '';
+        setTimeout(() => refreshDashboardData(), 1200);
+      } catch (err) {
+        if (statusEl) {
+          statusEl.style.color = 'var(--danger)';
+          statusEl.textContent = err.message || 'Failed to send invitation';
+        }
+      } finally {
+        quickSendBtn.disabled = false;
+        quickSendBtn.textContent = 'Send Invitation';
+      }
+    });
+  }
 
   document.getElementById('btn-classes-to-leaves')?.addEventListener('click', () => switchTab('leaves'));
   document.getElementById('btn-classes-to-tt')?.addEventListener('click', () => switchTab('timetable'));
@@ -2234,6 +2519,11 @@ function setupGlobalActions() {
 
   // Timer Modal handlers
   setupTimerModal();
+
+  // Teacher Class & Student Invitation Modal handlers
+  setupCreateClassModal();
+  setupInviteStudentModal();
+  setupRosterModal();
 }
 
 function switchTab(tabName) {
@@ -2322,6 +2612,232 @@ function openLeaveModal() {
   const endInp = document.getElementById('leave-end-date');
   if (startInp) startInp.value = today;
   if (endInp) endInp.value = today;
+}
+
+/* ── Create Class Modal Engine ─────────────────────────────────────────────── */
+function setupCreateClassModal() {
+  const modal = document.getElementById('dash-create-class-modal');
+  const closeBtn = document.getElementById('dash-create-class-close');
+  const cancelBtn = document.getElementById('dash-create-class-cancel');
+  const form = document.getElementById('dash-create-class-form');
+
+  if (closeBtn) closeBtn.addEventListener('click', () => { modal.hidden = true; });
+  if (cancelBtn) cancelBtn.addEventListener('click', () => { modal.hidden = true; });
+
+  if (form) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const statusEl = document.getElementById('dash-create-class-status');
+      const submitBtn = document.getElementById('dash-create-class-submit');
+
+      const name = document.getElementById('create-class-name')?.value.trim();
+      const subject = document.getElementById('create-class-subject')?.value.trim();
+      const section = document.getElementById('create-class-section')?.value.trim() || undefined;
+      const academic_year = document.getElementById('create-class-year')?.value.trim() || undefined;
+      const description = document.getElementById('create-class-desc')?.value.trim() || undefined;
+
+      if (!name || !subject) {
+        if (statusEl) {
+          statusEl.style.color = 'var(--danger)';
+          statusEl.textContent = 'Class name and subject code are required.';
+        }
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Creating…';
+      if (statusEl) statusEl.textContent = '';
+
+      try {
+        await api.createClass(activeToken, {
+          name,
+          subject,
+          section,
+          academic_year,
+          description,
+        });
+
+        if (statusEl) {
+          statusEl.style.color = '#2E7D32';
+          statusEl.textContent = 'Classroom created successfully!';
+        }
+
+        setTimeout(() => {
+          modal.hidden = true;
+          form.reset();
+          refreshDashboardData();
+        }, 800);
+      } catch (err) {
+        if (statusEl) {
+          statusEl.style.color = 'var(--danger)';
+          statusEl.textContent = err.message || 'Failed to create class';
+        }
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Create Class';
+      }
+    });
+  }
+}
+
+function openCreateClassModal() {
+  const modal = document.getElementById('dash-create-class-modal');
+  if (!modal) return;
+  modal.hidden = false;
+  const statusEl = document.getElementById('dash-create-class-status');
+  if (statusEl) statusEl.textContent = '';
+  document.getElementById('create-class-name')?.focus();
+}
+
+/* ── Invite Student Modal Engine ───────────────────────────────────────────── */
+function setupInviteStudentModal() {
+  const modal = document.getElementById('dash-invite-student-modal');
+  const closeBtn = document.getElementById('dash-invite-student-close');
+  const cancelBtn = document.getElementById('dash-invite-student-cancel');
+  const form = document.getElementById('dash-invite-student-form');
+
+  if (closeBtn) closeBtn.addEventListener('click', () => { modal.hidden = true; });
+  if (cancelBtn) cancelBtn.addEventListener('click', () => { modal.hidden = true; });
+
+  if (form) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const statusEl = document.getElementById('dash-invite-student-status');
+      const submitBtn = document.getElementById('dash-invite-student-submit');
+
+      const classId = document.getElementById('modal-invite-class-select')?.value;
+      const identifier = document.getElementById('modal-invite-identifier')?.value.trim();
+
+      if (!classId || !identifier) {
+        if (statusEl) {
+          statusEl.style.color = 'var(--danger)';
+          statusEl.textContent = 'Please choose a class and provide a student ID or email.';
+        }
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Sending…';
+      if (statusEl) statusEl.textContent = '';
+
+      try {
+        await api.inviteStudentToClass(activeToken, classId, identifier);
+
+        if (statusEl) {
+          statusEl.style.color = '#2E7D32';
+          statusEl.textContent = `Invitation sent to ${identifier}!`;
+        }
+
+        setTimeout(() => {
+          modal.hidden = true;
+          form.reset();
+          refreshDashboardData();
+        }, 1000);
+      } catch (err) {
+        if (statusEl) {
+          statusEl.style.color = 'var(--danger)';
+          statusEl.textContent = err.message || 'Failed to send invitation';
+        }
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Send Invitation';
+      }
+    });
+  }
+}
+
+function openInviteStudentModal(preselectedClassId = null) {
+  const modal = document.getElementById('dash-invite-student-modal');
+  if (!modal) return;
+
+  const select = document.getElementById('modal-invite-class-select');
+  if (select) {
+    select.innerHTML = (teacherClasses || [])
+      .map((c) => `<option value="${c.id}" ${c.id === preselectedClassId ? 'selected' : ''}>${escapeHtml(c.name)} (${escapeHtml(c.subject)})</option>`)
+      .join('');
+  }
+
+  const statusEl = document.getElementById('dash-invite-student-status');
+  if (statusEl) statusEl.textContent = '';
+
+  const idInput = document.getElementById('modal-invite-identifier');
+  if (idInput) {
+    idInput.value = '';
+    setTimeout(() => idInput.focus(), 50);
+  }
+
+  modal.hidden = false;
+}
+
+/* ── Class Roster Modal Engine ─────────────────────────────────────────────── */
+function setupRosterModal() {
+  const modal = document.getElementById('dash-roster-modal');
+  const closeBtn = document.getElementById('dash-roster-close');
+  const doneBtn = document.getElementById('dash-roster-done');
+
+  if (closeBtn) closeBtn.addEventListener('click', () => { modal.hidden = true; });
+  if (doneBtn) doneBtn.addEventListener('click', () => { modal.hidden = true; });
+}
+
+async function openRosterModal(classId, className) {
+  const modal = document.getElementById('dash-roster-modal');
+  if (!modal) return;
+
+  const titleEl = document.getElementById('dash-roster-title');
+  const subEl = document.getElementById('dash-roster-subtitle');
+  const contentEl = document.getElementById('dash-roster-content');
+
+  if (titleEl) titleEl.textContent = `Class Roster: ${className}`;
+  if (subEl) subEl.textContent = 'Loading enrolled students…';
+  if (contentEl) contentEl.innerHTML = '<p style="color:var(--ink-soft); font-size:13px; text-align:center; padding:20px 0;">Fetching members…</p>';
+
+  modal.hidden = false;
+
+  try {
+    const roster = await api.getClassRoster(activeToken, classId);
+    const members = roster?.items || [];
+    if (subEl) subEl.textContent = `${members.length} enrolled student(s)`;
+
+    if (members.length === 0) {
+      if (contentEl) {
+        contentEl.innerHTML = `
+          <div style="text-align:center; padding:30px 10px;">
+            <p style="font-size:13px; color:var(--ink-soft); margin-bottom:12px;">No students enrolled in this class yet.</p>
+            <button type="button" class="dash-action-btn is-gold" id="btn-roster-modal-invite" style="font-size:12px; padding:6px 14px;">+ Invite Students</button>
+          </div>
+        `;
+        document.getElementById('btn-roster-modal-invite')?.addEventListener('click', () => {
+          modal.hidden = true;
+          openInviteStudentModal(classId);
+        });
+      }
+      return;
+    }
+
+    if (contentEl) {
+      contentEl.innerHTML = `
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          ${members.map((m) => `
+            <div class="dash-assign-item" style="padding:8px 12px; justify-content:space-between; align-items:center;">
+              <div>
+                <strong style="color:var(--ink); font-size:13px;">${escapeHtml(m.student_name)}</strong>
+                <span style="font-size:11px; color:var(--ink-soft); margin-left:6px;">(${escapeHtml(m.student_public_id)})</span>
+                <span style="display:block; font-size:11px; color:var(--ink-soft);">${escapeHtml(m.student_email)}</span>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span style="font-size:11px; color:var(--gold-deep); font-weight:700;">Roll #${m.roll_number ?? '—'}</span>
+                <span class="dash-badge dash-badge-submitted" style="text-transform:capitalize;">${escapeHtml(m.status)}</span>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+  } catch (err) {
+    if (contentEl) {
+      contentEl.innerHTML = `<p style="color:var(--danger); font-size:13px; padding:20px 0; text-align:center;">Failed to load roster: ${escapeHtml(err.message)}</p>`;
+    }
+  }
 }
 
 /* ── Customizable Focus Timer Engine ───────────────────────────────────────── */
@@ -2496,7 +3012,17 @@ function getFilteredTimetable(dayIdx) {
   return currentTimetable.filter((slot) => {
     if (!slot) return false;
     const d = (slot.day_of_week || '').toLowerCase();
-    return d.includes(targetDay) || (slot.date && new Date(slot.date).getDay() === dayIdx);
+    const dayMatches = d.includes(targetDay) || (slot.date && new Date(slot.date).getDay() === dayIdx);
+    if (!dayMatches) return false;
+
+    if (timetableSearchQuery && timetableSearchQuery.trim()) {
+      const q = timetableSearchQuery.trim().toLowerCase();
+      const name = (slot.subject || slot.class_name || '').toLowerCase();
+      const teacher = (slot.teacher_name || '').toLowerCase();
+      const room = (slot.room || '').toLowerCase();
+      return name.includes(q) || teacher.includes(q) || room.includes(q);
+    }
+    return true;
   });
 }
 

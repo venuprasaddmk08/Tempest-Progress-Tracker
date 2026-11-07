@@ -322,6 +322,50 @@ export const api = {
     });
   },
 
+  createClass(token, payload) {
+    return request('/classes', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload),
+    });
+  },
+
+  inviteStudentToClass(token, classId, identifier) {
+    return request(`/classes/${classId}/invitations`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ identifier }),
+    });
+  },
+
+  getStudentInvitations(token) {
+    return request('/classes/invitations/me', {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  acceptInvitation(token, invitationId) {
+    return request(`/classes/invitations/${invitationId}/accept`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  declineInvitation(token, invitationId) {
+    return request(`/classes/invitations/${invitationId}/decline`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  getClassRoster(token, classId) {
+    return request(`/classes/${classId}/roster`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
   getLeaveBoard(token) {
     return request('/leaves/board', {
       method: 'GET',
