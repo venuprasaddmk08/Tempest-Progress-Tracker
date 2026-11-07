@@ -149,16 +149,16 @@ function renderInitialShell() {
             <img src="/logo.png" alt="Tempest Progress Tracker Logo" class="dash-header-logo" style="width:52px; height:52px; object-fit:contain; border-radius:12px; background:#FFFFFF; padding:4px; box-shadow:0 3px 10px rgba(0,0,0,0.12); border:1.5px solid var(--paper-edge); flex-shrink:0;" />
             <div class="dash-avatar" id="dash-avatar">--</div>
             <div class="dash-greeting-wrap">
-              <h1 class="dash-greeting" id="dash-greeting">Loading student…</h1>
+              <h1 class="dash-greeting" id="dash-greeting">${isTeacher ? 'Loading faculty portal…' : 'Loading student…'}</h1>
               <p class="dash-subtext">
-                <span class="dash-id-badge" id="dash-public-id">ID: ---</span>
-                <span id="dash-meta-info">Academic Journal</span>
+                <span class="dash-id-badge" id="dash-public-id">${isTeacher ? 'ID: T------' : 'ID: S------'}</span>
+                <span id="dash-meta-info">${isTeacher ? 'Faculty Journal' : 'Academic Journal'}</span>
               </p>
             </div>
           </div>
 
           <div id="dash-left-content" class="dash-page-content">
-            <p style="color:var(--ink-soft); font-size:14px;">Retrieving your academic records from Tempest…</p>
+            <p style="color:var(--ink-soft); font-size:14px;">${isTeacher ? 'Retrieving faculty records and classroom analytics from Tempest…' : 'Retrieving your academic records from Tempest…'}</p>
           </div>
         </div>
 
@@ -1505,6 +1505,7 @@ function bindProductivityEvents() {
    6. SETTINGS & NOTIFICATIONS SPREAD
    ──────────────────────────────────────────────────────────────────────────── */
 function renderSettingsSpread(leftEl, rightEl) {
+  const isTeacher = currentUser?.role === 'teacher';
   const notifs = allNotifications;
   let filtered = notifs;
   if (notifFilter === 'unread') {
