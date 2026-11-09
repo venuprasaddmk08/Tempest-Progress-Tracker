@@ -89,10 +89,14 @@ import { initDashboard } from './dashboard.js';
     mb.insertAdjacentHTML('beforeend', '<div class="mcover" aria-hidden="true">' + EMBLEM + '</div>');
   }
 
+  var busySafetyTimer = null;
+
   function refreshInert() {
-    var intro = stage.getAttribute('data-phase') === 'intro';
     ALL.forEach(function (p) {
-      if (p) p.inert = busy || intro || SPREADS[current].indexOf(p) < 0;
+      if (p) {
+        var isCurrentSpread = SPREADS[current] && SPREADS[current].indexOf(p) >= 0;
+        p.inert = busy || !isCurrentSpread;
+      }
     });
   }
 
@@ -108,6 +112,8 @@ import { initDashboard } from './dashboard.js';
   function goTo(t, after) {
     if (busy || t === current) { if (after && t === current) after(); return; }
     busy = true; refreshInert();
+    clearTimeout(busySafetyTimer);
+
     var from = current, total;
     if (mobile) {
       var old = cards[from], neu = cards[t];
@@ -130,7 +136,18 @@ import { initDashboard } from './dashboard.js';
       steps.forEach(function (s, idx) { setTimeout(function () { flipLeaf(s[0], s[1]); }, idx * gap); });
       total = (steps.length - 1) * gap + dur;
     }
+
+    // Safety fallback: ensure busy state never stays stuck if tab visibility or timing lags
+    busySafetyTimer = setTimeout(function () {
+      if (busy) {
+        current = t;
+        busy = false;
+        refreshInert();
+      }
+    }, total + 350);
+
     setTimeout(function () {
+      clearTimeout(busySafetyTimer);
       current = t; busy = false; refreshInert();
       if (after) after(); else focusArrival();
     }, total + 40);
@@ -152,12 +169,23 @@ import { initDashboard } from './dashboard.js';
   });
 
   /* ---------- Intro ---------- */
-  var INTRO_MS = 6800, timer;
+  var INTRO_MS = 2200, timer;
   function setPhase(p) {
     stage.setAttribute('data-phase', p);
     ctl.textContent = p === 'intro' ? 'Skip intro' : 'Replay intro';
     refreshInert();
   }
+  function dismissIntro() {
+    if (stage.getAttribute('data-phase') === 'intro') {
+      clearTimeout(timer);
+      setPhase('done');
+    }
+  }
+
+  // Any user click or touch immediately dismisses intro so page is responsive instantly
+  stage.addEventListener('pointerdown', dismissIntro, { passive: true, capture: true });
+  stage.addEventListener('keydown', dismissIntro, { passive: true, capture: true });
+
   function play() {
     clearTimeout(timer);
     resetFlow();
@@ -831,9 +859,15 @@ import { initDashboard } from './dashboard.js';
     } catch (e) {}
 
     build();
-    if (reduce) {
+    var hasSeenIntro = false;
+    try {
+      hasSeenIntro = sessionStorage.getItem('tempest_seen_intro') === '1' || localStorage.getItem('tempest_last_uid');
+    } catch (e) {}
+
+    if (reduce || hasSeenIntro) {
       setPhase('done');
     } else {
+      try { sessionStorage.setItem('tempest_seen_intro', '1'); } catch (e) {}
       setPhase('intro');
       timer = setTimeout(function () { setPhase('done'); }, INTRO_MS);
     }

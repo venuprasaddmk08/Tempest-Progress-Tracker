@@ -9,7 +9,7 @@ const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1'
 ).replace(/\/+$/, '');
 
-async function request(endpoint, options = {}) {
+async function request(endpoint, options = {}, retries = 1) {
   const url = `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : '/' + endpoint}`;
   const headers = {
     'Content-Type': 'application/json',
@@ -46,6 +46,11 @@ async function request(endpoint, options = {}) {
 
     return data;
   } catch (err) {
+    if (retries > 0 && err.name === 'TypeError' && err.message.includes('fetch')) {
+      // Auto-retry once to handle Render container cold-start spin up
+      await new Promise((r) => setTimeout(r, 1200));
+      return request(endpoint, options, retries - 1);
+    }
     if (err.name === 'TypeError' && err.message.includes('fetch')) {
       throw new Error(
         'Unable to connect to Tempest backend. Please ensure the backend is running and CORS allows this origin.'

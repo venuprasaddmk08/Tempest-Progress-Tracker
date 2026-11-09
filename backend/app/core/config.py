@@ -74,8 +74,13 @@ class Settings(BaseSettings):
                     "http://127.0.0.1:3000",
                     "http://127.0.0.1:5173",
                 ]
-            return []
-        return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
+            return [
+                "https://tempest-progress-tracker.vercel.app",
+            ]
+        origins = [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
+        if "https://tempest-progress-tracker.vercel.app" not in origins:
+            origins.append("https://tempest-progress-tracker.vercel.app")
+        return origins
 
     @property
     def is_testing(self) -> bool:

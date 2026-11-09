@@ -3956,7 +3956,7 @@ async function loadAndRenderClassMessages(classId) {
   const container = document.getElementById('dash-chat-messages-container');
   if (!container) return;
 
-  if (classMessagesMap[classId]) {
+  if (classMessagesMap[classId] && classMessagesMap[classId].length > 0) {
     renderChatMessagesList(container, classMessagesMap[classId]);
   } else {
     container.innerHTML = '<p style="color:var(--ink-soft); font-size:12px; text-align:center; padding:20px 0;">Loading conversation…</p>';
@@ -3968,7 +3968,17 @@ async function loadAndRenderClassMessages(classId) {
     renderChatMessagesList(container, classMessagesMap[classId]);
     container.scrollTop = container.scrollHeight;
   } catch (err) {
-    container.innerHTML = `<p style="color:var(--danger); font-size:12px; text-align:center; padding:20px 0;">Failed to load messages: ${escapeHtml(err.message)}</p>`;
+    container.innerHTML = `
+      <div class="is-chat-error" style="text-align:center; padding:24px 12px; font-size:12px; display:flex; flex-direction:column; align-items:center; gap:8px;">
+        <p style="color:var(--danger); margin:0;">${escapeHtml(err.message || 'Unable to connect to Tempest backend.')}</p>
+        <button type="button" class="dash-action-btn" id="btn-chat-retry-now" style="font-size:11px; padding:4px 12px; background:var(--tint); color:var(--ink); border:1px solid var(--rule);">
+          ↺ Retry Connecting
+        </button>
+      </div>
+    `;
+    document.getElementById('btn-chat-retry-now')?.addEventListener('click', () => {
+      loadAndRenderClassMessages(classId);
+    });
   }
 }
 
@@ -4027,14 +4037,15 @@ function initLiveSyncEngine() {
         }
       }
 
-      // 2. Class chat auto-refresh: if currently on 'myclasses' tab and chat is open
+      // 2. Class chat auto-refresh & auto-recovery: if currently on 'myclasses' tab and chat is open
       if (activeTab === 'myclasses' && selectedChatClassId) {
         const msgContainer = document.getElementById('dash-chat-messages-container');
         if (msgContainer) {
           const freshMessages = await api.getClassMessages(activeToken, selectedChatClassId, 100).catch(() => null);
           if (freshMessages && Array.isArray(freshMessages)) {
-            const cached = classMessagesMap[selectedChatClassId] || [];
-            if (freshMessages.length !== cached.length || (freshMessages[freshMessages.length - 1]?.id !== cached[cached.length - 1]?.id)) {
+            const cached = classMessagesMap[selectedChatClassId];
+            const hasError = msgContainer.querySelector('.is-chat-error') !== null;
+            if (!cached || hasError || freshMessages.length !== cached.length || (freshMessages[freshMessages.length - 1]?.id !== cached[cached.length - 1]?.id)) {
               classMessagesMap[selectedChatClassId] = freshMessages;
               renderChatMessagesList(msgContainer, freshMessages);
             }
