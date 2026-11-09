@@ -628,7 +628,7 @@ function renderOverviewSpread(leftEl, rightEl) {
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
             Daily Study Goals
           </h2>
-          <p class="dash-card-subtitle">${goals.filter((g) => g.is_completed).length} of ${goals.length} goals completed today</p>
+          <p class="dash-card-subtitle" id="overview-goals-counter">${goals.filter((g) => g.is_completed).length} of ${goals.length} goals completed today</p>
         </div>
         <button type="button" class="dash-action-btn is-gold" id="btn-quick-timer-overview" style="padding:5px 10px; font-size:11px;">
           ⏱ Focus Timer
@@ -649,6 +649,7 @@ function renderOverviewSpread(leftEl, rightEl) {
               <div class="dash-goal-item ${g.is_completed ? 'is-done' : ''}" data-goal-id="${g.id}">
                 <input type="checkbox" class="dash-goal-cb" ${g.is_completed ? 'checked' : ''} aria-label="${escapeHtml(g.title)}" />
                 <span class="dash-goal-text">${escapeHtml(g.title)}</span>
+                <button type="button" class="dash-goal-del-btn" title="Delete goal" aria-label="Delete goal">&times;</button>
               </div>
             `
                 )
@@ -824,6 +825,26 @@ function renderOverviewSpread(leftEl, rightEl) {
   bindOverviewEvents();
 }
 
+function updateGoalCounters() {
+  const total = dailyGoals.length;
+  const completed = dailyGoals.filter((g) => g.is_completed).length;
+
+  const overviewEl = document.getElementById('overview-goals-counter');
+  if (overviewEl) {
+    overviewEl.textContent = `${completed} of ${total} goals completed today`;
+  }
+
+  const prodEl = document.getElementById('prod-goals-counter');
+  if (prodEl) {
+    prodEl.textContent = `${completed} of ${total} completed today`;
+  }
+
+  if (dashboardData) {
+    dashboardData.completed_daily_goals_count = completed;
+    dashboardData.incomplete_daily_goals_count = total - completed;
+  }
+}
+
 function bindOverviewEvents() {
   // Navigation shortcuts
   const viewAtt = document.getElementById('btn-view-att-records');
@@ -848,7 +869,7 @@ function bindOverviewEvents() {
   const syncBtn = document.getElementById('btn-quick-sync-overview');
   if (syncBtn) syncBtn.addEventListener('click', refreshDashboardData);
 
-  // Goal adding in overview
+  // Goal addition in overview
   const addGoalBtn = document.getElementById('overview-add-goal-btn');
   const goalInp = document.getElementById('overview-goal-title');
   if (addGoalBtn && goalInp) {
@@ -862,6 +883,7 @@ function bindOverviewEvents() {
         dailyGoals.push(newG);
         goalInp.value = '';
         renderCurrentSpread();
+        updateGoalCounters();
       } catch (e) {
         alert(e.message || 'Failed to add goal');
       } finally {
@@ -877,9 +899,39 @@ function bindOverviewEvents() {
     });
   }
 
-  // Goal checkboxes
+  // Goal checkboxes & instant deletion in overview
   const goalsContainer = document.getElementById('overview-goals-list');
   if (goalsContainer) {
+    // Delete goal button click
+    goalsContainer.addEventListener('click', async (e) => {
+      const delBtn = e.target.closest('.dash-goal-del-btn');
+      if (delBtn) {
+        e.stopPropagation();
+        const item = delBtn.closest('.dash-goal-item');
+        const goalId = item?.dataset?.goalId;
+        if (!goalId) return;
+
+        delBtn.disabled = true;
+        const prevGoals = [...dailyGoals];
+        dailyGoals = dailyGoals.filter((g) => g.id !== goalId);
+        item.remove();
+        updateGoalCounters();
+
+        if (dailyGoals.length === 0) {
+          goalsContainer.innerHTML = '<p style="font-size:12px; color:var(--ink-soft); margin:6px 0;">No goals added yet. Type a goal above!</p>';
+        }
+
+        try {
+          await api.deleteGoal(activeToken, goalId);
+        } catch (err) {
+          dailyGoals = prevGoals;
+          renderCurrentSpread();
+          alert(err.message || 'Failed to delete goal');
+        }
+      }
+    });
+
+    // Checkbox toggle: instantly update model and counters everywhere
     goalsContainer.addEventListener('change', async (e) => {
       if (e.target && e.target.classList.contains('dash-goal-cb')) {
         const item = e.target.closest('.dash-goal-item');
@@ -888,14 +940,18 @@ function bindOverviewEvents() {
 
         const isChecked = e.target.checked;
         item.classList.toggle('is-done', isChecked);
+        const g = dailyGoals.find((x) => x.id === goalId);
+        if (g) g.is_completed = isChecked;
+        updateGoalCounters(); // Instant UI update!
+
         try {
           if (isChecked) await api.completeGoal(activeToken, goalId);
           else await api.reopenGoal(activeToken, goalId);
-          const g = dailyGoals.find((x) => x.id === goalId);
-          if (g) g.is_completed = isChecked;
         } catch (err) {
+          if (g) g.is_completed = !isChecked;
           e.target.checked = !isChecked;
           item.classList.toggle('is-done', !isChecked);
+          updateGoalCounters();
           alert(err.message || 'Failed to update goal');
         }
       }
@@ -1406,7 +1462,7 @@ function renderProductivitySpread(leftEl, rightEl) {
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
             Daily Study Goals
           </h2>
-          <p class="dash-card-subtitle">${completedCount} of ${goals.length} completed today</p>
+          <p class="dash-card-subtitle" id="prod-goals-counter">${completedCount} of ${goals.length} completed today</p>
         </div>
       </div>
 
@@ -1511,6 +1567,7 @@ function bindProductivityEvents() {
         dailyGoals.push(newG);
         inp.value = '';
         renderCurrentSpread();
+        updateGoalCounters();
       } catch (e) {
         alert(e.message || 'Failed to add goal');
       } finally {
@@ -1529,16 +1586,29 @@ function bindProductivityEvents() {
   const goalsList = document.getElementById('prod-goals-list');
   if (goalsList) {
     goalsList.addEventListener('click', async (e) => {
-      // Delete goal
-      if (e.target && e.target.classList.contains('dash-goal-del-btn')) {
-        const item = e.target.closest('.dash-goal-item');
+      // Instant Delete goal
+      const delBtn = e.target.closest('.dash-goal-del-btn');
+      if (delBtn) {
+        e.stopPropagation();
+        const item = delBtn.closest('.dash-goal-item');
         const goalId = item?.dataset?.goalId;
         if (!goalId) return;
+
+        delBtn.disabled = true;
+        const prevGoals = [...dailyGoals];
+        dailyGoals = dailyGoals.filter((g) => g.id !== goalId);
+        item.remove();
+        updateGoalCounters();
+
+        if (dailyGoals.length === 0) {
+          goalsList.innerHTML = '<p style="font-size:12px; color:var(--ink-soft); margin:6px 0;">No study goals added yet. Add your first goal above!</p>';
+        }
+
         try {
           await api.deleteGoal(activeToken, goalId);
-          dailyGoals = dailyGoals.filter((g) => g.id !== goalId);
-          renderCurrentSpread();
         } catch (err) {
+          dailyGoals = prevGoals;
+          renderCurrentSpread();
           alert(err.message || 'Failed to delete goal');
         }
       }
@@ -1552,14 +1622,18 @@ function bindProductivityEvents() {
 
         const isChecked = e.target.checked;
         item.classList.toggle('is-done', isChecked);
+        const g = dailyGoals.find((x) => x.id === goalId);
+        if (g) g.is_completed = isChecked;
+        updateGoalCounters(); // Instant update!
+
         try {
           if (isChecked) await api.completeGoal(activeToken, goalId);
           else await api.reopenGoal(activeToken, goalId);
-          const g = dailyGoals.find((x) => x.id === goalId);
-          if (g) g.is_completed = isChecked;
         } catch (err) {
+          if (g) g.is_completed = !isChecked;
           e.target.checked = !isChecked;
           item.classList.toggle('is-done', !isChecked);
+          updateGoalCounters();
           alert(err.message || 'Failed to update goal');
         }
       }

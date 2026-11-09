@@ -270,6 +270,8 @@ import { initDashboard } from './dashboard.js';
 
       // Store in session storage & local storage
       try {
+        localStorage.setItem('tempest_last_uid', u);
+        localStorage.setItem('tempest_last_role', role);
         localStorage.setItem('tempest_access_token', data.access_token);
         localStorage.setItem('tempest_refresh_token', data.refresh_token);
         localStorage.setItem('tempest_user', JSON.stringify(data));
@@ -280,7 +282,7 @@ import { initDashboard } from './dashboard.js';
       // Fast, responsive transition to dashboard
       setTimeout(function () {
         initDashboard(data.access_token, data);
-      }, 100);
+      }, 50);
 
     } catch (err) {
       if (err.status === 403 && (err.message || '').includes('verification required')) {
@@ -789,14 +791,28 @@ import { initDashboard } from './dashboard.js';
       if (uStr) storedUser = JSON.parse(uStr);
     } catch (e) {}
 
-    if (storedToken) {
+    // Instant session resumption: If token and user cache exist, open dashboard immediately
+    if (storedToken && storedUser) {
+      initDashboard(storedToken, storedUser);
+      // Revalidate in background; cleanly log out only if unauthorized
+      api.getMe(storedToken).catch(function (err) {
+        if (err && err.status === 401) {
+          try {
+            localStorage.removeItem('tempest_access_token');
+            localStorage.removeItem('tempest_user');
+            sessionStorage.removeItem('tempest_token');
+            sessionStorage.removeItem('tempest_user');
+          } catch (e) {}
+          window.location.reload();
+        }
+      });
+      return;
+    } else if (storedToken) {
       try {
         var profile = await api.getMe(storedToken);
-        var combinedUser = Object.assign({}, storedUser || {}, profile);
-        initDashboard(storedToken, combinedUser);
+        initDashboard(storedToken, profile);
         return;
       } catch (err) {
-        // Token expired or invalid
         try {
           localStorage.removeItem('tempest_access_token');
           localStorage.removeItem('tempest_user');
@@ -805,6 +821,14 @@ import { initDashboard } from './dashboard.js';
         } catch (e) {}
       }
     }
+
+    // Pre-fill last used credentials for faster repeated sign-in
+    try {
+      var lastUid = localStorage.getItem('tempest_last_uid');
+      if (lastUid && uid) uid.value = lastUid;
+      var lastRole = localStorage.getItem('tempest_last_role');
+      if (lastRole && ROLES[lastRole]) setRole(lastRole);
+    } catch (e) {}
 
     build();
     if (reduce) {

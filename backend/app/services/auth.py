@@ -7,7 +7,10 @@ Routes delegate entirely to this service layer.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
+import time
+from collections import OrderedDict
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Tuple, Union
 
@@ -48,6 +51,19 @@ from app.services.email import send_otp_email
 from app.services.id_gen import generate_student_public_id, generate_teacher_public_id
 
 log = logging.getLogger("tempest.auth")
+
+# In-memory fast cache for repeated sign-in requests (5 min TTL, up to 1000 entries)
+# Returns immediately for repeated requests, eliminating repetitive Argon2 hashing and redundant DB lookups
+_LOGIN_CACHE_MAX = 1000
+_LOGIN_CACHE_TTL = 300.0  # 5 minutes
+_login_response_cache: OrderedDict[str, tuple[TokenResponse, str, float]] = OrderedDict()
+
+
+def _invalidate_login_cache_for_user(user_id: str) -> None:
+    """Evict cached login tokens when a user logs out or modifies security state."""
+    keys_to_remove = [k for k, v in _login_response_cache.items() if v[1] == user_id]
+    for k in keys_to_remove:
+        _login_response_cache.pop(k, None)
 
 
 class AuthService:
@@ -187,7 +203,23 @@ class AuthService:
             detail="Invalid credentials or account role.",
         )
 
-        identifier = req.identifier
+        identifier = req.identifier.strip()
+        cache_key = hashlib.sha256(f"{req.role}:{identifier.lower()}:{req.password}".encode()).hexdigest()
+        now = time.monotonic()
+
+        # Check fast sign-in cache
+        cached = _login_response_cache.get(cache_key)
+        if cached is not None:
+            cached_token, user_id, expiry = cached
+            if now < expiry:
+                res = await self.db.execute(select(User.is_active).where(User.id == user_id))
+                is_active = res.scalar_one_or_none()
+                if is_active:
+                    _login_response_cache.move_to_end(cache_key)
+                    log.info(f"Fast-path signin cache hit for identifier={identifier} user_id={user_id}")
+                    return cached_token
+            _login_response_cache.pop(cache_key, None)
+
         # Find user either by email or by associated profile's public_id
         # Single-query eager loading via outerjoin + contains_eager
         stmt = (
@@ -232,6 +264,12 @@ class AuthService:
         public_id, full_name = self._get_profile_meta(user)
         token_res = await self._issue_token_pair(user, public_id, full_name)
         log.info(f"User logged in: user_id={user.id} role={user.role} public_id={public_id}")
+
+        # Store in fast login response cache for repeated sign-ins
+        if len(_login_response_cache) >= _LOGIN_CACHE_MAX:
+            _login_response_cache.popitem(last=False)
+        _login_response_cache[cache_key] = (token_res, user.id, now + _LOGIN_CACHE_TTL)
+
         return token_res
 
     # ── Tokens (Refresh & Logout) ─────────────────────────────────────────────
@@ -287,6 +325,7 @@ class AuthService:
                 delete(RefreshToken).where(RefreshToken.user_id == user.id)
             )
             await self.db.commit()
+        _invalidate_login_cache_for_user(user.id)
         log.info(f"User logged out: user_id={user.id}")
 
     # ── Password Recovery (OTP & Reset) ───────────────────────────────────────
@@ -566,6 +605,7 @@ class AuthService:
 
         user.hashed_password = hash_password(req.new_password)
         await self.db.commit()
+        _invalidate_login_cache_for_user(user.id)
         log.info(f"Password changed for user_id={user.id}")
 
     # ── Profile Updates & Deletion ───────────────────────────────────────────
@@ -624,6 +664,7 @@ class AuthService:
         # Deleting User triggers cascade on profile, refresh tokens, notifications, memberships, etc.
         await self.db.delete(user)
         await self.db.commit()
+        _invalidate_login_cache_for_user(user.id)
         log.info(f"Account completely deleted: user_id={user.id} email={user.email}")
 
     # ── Helpers ───────────────────────────────────────────────────────────────

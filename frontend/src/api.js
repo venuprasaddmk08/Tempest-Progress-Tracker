@@ -55,13 +55,33 @@ async function request(endpoint, options = {}) {
   }
 }
 
+// Fast in-memory cache for repeated login requests (5 min TTL)
+const _loginMemCache = new Map();
+
 export const api = {
   // Authentication
-  login(identifier, password, role) {
-    return request('/auth/login', {
+  async login(identifier, password, role) {
+    const normId = (identifier || '').trim().toLowerCase();
+    const cacheKey = `${role}:${normId}:${password}`;
+    const now = Date.now();
+
+    const cached = _loginMemCache.get(cacheKey);
+    if (cached && now < cached.expiry) {
+      return cached.data;
+    }
+
+    const data = await request('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ identifier, password, role }),
     });
+
+    // Cache successful login for 5 minutes for instant repeated sign-in
+    _loginMemCache.set(cacheKey, { data, expiry: now + 5 * 60 * 1000 });
+    return data;
+  },
+
+  clearLoginCache() {
+    _loginMemCache.clear();
   },
 
   registerStudent(payload) {

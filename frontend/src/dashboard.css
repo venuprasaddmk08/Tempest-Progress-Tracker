@@ -603,6 +603,29 @@
   color: var(--ink-soft);
 }
 
+.dash-goal-del-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--ink-soft);
+  font-size: 16px;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 4px;
+  margin-left: auto;
+  opacity: 0.55;
+  transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.dash-goal-item:hover .dash-goal-del-btn {
+  opacity: 1;
+}
+
+.dash-goal-del-btn:hover {
+  color: var(--danger);
+  background: rgba(185, 28, 28, 0.12);
+}
+
 /* ── Assignments & Tasks List ──────────────────────────────────────────────── */
 .dash-assign-list {
   display: flex;
