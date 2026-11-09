@@ -201,3 +201,32 @@ class ClassShare(Base):
         Index("ix_share_class_status", "class_group_id", "status"),
     )
 
+
+class ClassMessage(Base):
+    """
+    A discussion message in a class chat room.
+    Visible to all enrolled students and the class teachers.
+    """
+
+    __tablename__ = "class_messages"
+
+    class_group_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("class_groups.id", ondelete="CASCADE"),
+        nullable=False, index=True
+    )
+    sender_user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False, index=True
+    )
+    sender_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    sender_role: Mapped[str] = mapped_column(String(20), nullable=False)  # "student" or "teacher"
+    sender_public_id: Mapped[str] = mapped_column(String(50), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+
+    class_group: Mapped["ClassGroup"] = relationship()
+    sender_user: Mapped["User"] = relationship()  # noqa: F821
+
+    __table_args__ = (
+        Index("ix_class_message_class_created", "class_group_id", "created_at"),
+    )
+

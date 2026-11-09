@@ -386,6 +386,61 @@ export const api = {
     });
   },
 
+  // Class Discussion / Chat Room
+  getClassMessages(token, classId, limit = 100) {
+    return request(`/classes/${classId}/messages?limit=${limit}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  postClassMessage(token, classId, content) {
+    return request(`/classes/${classId}/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ content }),
+    });
+  },
+
+  // Timetable Scheduling & Conflicts
+  createTimetableSlot(token, classId, payload) {
+    return request(`/timetable/classes/${classId}/slots`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload),
+    });
+  },
+
+  checkTimetableConflicts(token, { classId, dayOfWeek, startTime, endTime }) {
+    const params = new URLSearchParams({
+      class_id: classId,
+      day_of_week: dayOfWeek,
+      start_time: startTime,
+      end_time: endTime,
+    });
+    return request(`/timetable/conflicts?${params.toString()}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  // Teacher Attendance Marking
+  getClassAttendanceRoster(token, classId, search = '') {
+    const q = search ? `?search=${encodeURIComponent(search)}` : '';
+    return request(`/attendance/classes/${classId}/roster${q}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  },
+
+  bulkMarkAttendance(token, payload) {
+    return request('/attendance/mark', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload),
+    });
+  },
+
   getLeaveBoard(token) {
     return request('/leaves/board', {
       method: 'GET',

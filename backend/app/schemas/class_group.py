@@ -129,3 +129,22 @@ class ConnectedTeacherItem(BaseModel):
     department: Optional[str] = None
     classes_taught: List[str]
 
+
+# ── Class Discussion / Chat ──────────────────────────────────────────────────
+
+class CreateClassMessageRequest(BaseModel):
+    content: str = Field(..., min_length=1, max_length=2000, description="Chat message content")
+
+
+class ClassMessageResponse(BaseModel):
+    id: str
+    class_group_id: str
+    sender_user_id: str
+    sender_name: str
+    sender_role: str
+    sender_public_id: str
+    content: str
+    created_at: str
+
+    model_config = {"from_attributes": True}
+

@@ -15,7 +15,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
-from app.models.class_group import ClassGroup, ClassMembership, ClassShare, Invitation
+from app.models.class_group import ClassGroup, ClassMembership, ClassMessage, ClassShare, Invitation
 from app.models.communication import Notification
 from app.models.enums import (
     InvitationStatus,
@@ -27,7 +27,9 @@ from app.models.enums import (
 )
 from app.models.user import StudentProfile, TeacherProfile, User
 from app.schemas.class_group import (
+    ClassMessageResponse,
     ClassResponse,
+    CreateClassMessageRequest,
     CreateClassRequest,
     InviteStudentRequest,
     PaginatedRosterResponse,
@@ -644,3 +646,82 @@ class ClassGroupService:
         share.status = ShareStatus.revoked
         await self.db.commit()
         log.info(f"Class share {share_id} revoked by owner {owner.id}")
+
+    # ── Class Discussion / Chat ──────────────────────────────────────────────
+
+    async def verify_class_participant(self, user: User, class_id: str) -> ClassGroup:
+        """Verify that a user (student or teacher) has access to this class."""
+        cg_res = await self.db.execute(select(ClassGroup).where(ClassGroup.id == class_id))
+        cg = cg_res.scalar_one_or_none()
+        if not cg:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Class not found.")
+
+        user_role = user.role.value if hasattr(user.role, "value") else str(user.role)
+        if user_role == "teacher":
+            t_profile = user.teacher_profile
+            if not t_profile:
+                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Teacher profile required.")
+            if cg.owner_id == t_profile.id:
+                return cg
+            sh_stmt = select(ClassShare).where(
+                ClassShare.class_group_id == class_id,
+                ClassShare.shared_with_id == t_profile.id,
+                ClassShare.status == ShareStatus.accepted,
+            )
+            sh_res = await self.db.execute(sh_stmt)
+            if sh_res.scalar_one_or_none():
+                return cg
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to this class.")
+
+        elif user_role == "student":
+            s_profile = user.student_profile
+            if not s_profile:
+                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Student profile required.")
+            mem_stmt = select(ClassMembership).where(
+                ClassMembership.class_group_id == class_id,
+                ClassMembership.student_id == s_profile.id,
+                ClassMembership.status == MembershipStatus.active,
+            )
+            mem_res = await self.db.execute(mem_stmt)
+            if mem_res.scalar_one_or_none():
+                return cg
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not enrolled in this class.")
+
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
+
+    async def get_class_messages(self, user: User, class_id: str, limit: int = 100) -> List[ClassMessage]:
+        await self.verify_class_participant(user, class_id)
+        stmt = (
+            select(ClassMessage)
+            .where(ClassMessage.class_group_id == class_id)
+            .order_by(ClassMessage.created_at.asc())
+            .limit(limit)
+        )
+        res = await self.db.execute(stmt)
+        return list(res.scalars().all())
+
+    async def create_class_message(
+        self, user: User, class_id: str, req: CreateClassMessageRequest
+    ) -> ClassMessage:
+        await self.verify_class_participant(user, class_id)
+        user_role = user.role.value if hasattr(user.role, "value") else str(user.role)
+        if user_role == "teacher":
+            sender_name = user.teacher_profile.full_name if user.teacher_profile else user.email
+            sender_pub_id = user.teacher_profile.public_id if user.teacher_profile else "T000000"
+        else:
+            sender_name = user.student_profile.full_name if user.student_profile else user.email
+            sender_pub_id = user.student_profile.public_id if user.student_profile else "S000000"
+
+        msg = ClassMessage(
+            class_group_id=class_id,
+            sender_user_id=user.id,
+            sender_name=sender_name,
+            sender_role=user_role,
+            sender_public_id=sender_pub_id,
+            content=req.content.strip(),
+        )
+        self.db.add(msg)
+        await self.db.commit()
+        await self.db.refresh(msg)
+        log.info(f"Class message posted in class={class_id} by user={user.id}")
+        return msg

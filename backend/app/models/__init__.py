@@ -35,6 +35,7 @@ from app.models.user import (  # noqa: F401
 from app.models.class_group import (  # noqa: F401
     ClassGroup,
     ClassMembership,
+    ClassMessage,
     ClassShare,
     Invitation,
 )

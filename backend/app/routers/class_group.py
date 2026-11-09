@@ -13,7 +13,9 @@ from app.dependencies.auth import get_current_user, require_student, require_tea
 from app.dependencies.db import get_db
 from app.models.user import User
 from app.schemas.class_group import (
+    ClassMessageResponse,
     ClassResponse,
+    CreateClassMessageRequest,
     CreateClassRequest,
     InvitationResponse,
     InviteStudentRequest,
@@ -293,3 +295,50 @@ async def revoke_share(
     service = ClassGroupService(db)
     await service.revoke_share(user.teacher_profile, class_id, share_id)
     return {"message": "Collaborator access revoked successfully."}
+
+
+# ── Class Discussion / Chat ──────────────────────────────────────────────────
+
+@router.get("/{class_id}/messages", response_model=List[ClassMessageResponse])
+async def get_class_messages(
+    class_id: str,
+    limit: int = Query(100, ge=1, le=200),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    service = ClassGroupService(db)
+    messages = await service.get_class_messages(user, class_id, limit=limit)
+    return [
+        ClassMessageResponse(
+            id=m.id,
+            class_group_id=m.class_group_id,
+            sender_user_id=m.sender_user_id,
+            sender_name=m.sender_name,
+            sender_role=m.sender_role,
+            sender_public_id=m.sender_public_id,
+            content=m.content,
+            created_at=m.created_at.isoformat() if hasattr(m.created_at, "isoformat") else str(m.created_at),
+        )
+        for m in messages
+    ]
+
+
+@router.post("/{class_id}/messages", response_model=ClassMessageResponse, status_code=status.HTTP_201_CREATED)
+async def post_class_message(
+    class_id: str,
+    req: CreateClassMessageRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    service = ClassGroupService(db)
+    msg = await service.create_class_message(user, class_id, req)
+    return ClassMessageResponse(
+        id=msg.id,
+        class_group_id=msg.class_group_id,
+        sender_user_id=msg.sender_user_id,
+        sender_name=msg.sender_name,
+        sender_role=msg.sender_role,
+        sender_public_id=msg.sender_public_id,
+        content=msg.content,
+        created_at=msg.created_at.isoformat() if hasattr(msg.created_at, "isoformat") else str(msg.created_at),
+    )

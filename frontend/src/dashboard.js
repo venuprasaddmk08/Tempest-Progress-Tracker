@@ -28,6 +28,20 @@ let upcomingExams = [];
 let studentInvitations = [];
 let timetableSearchQuery = '';
 
+// Class Discussion & Live Sync State
+let selectedChatClassId = null;
+let classMessagesMap = {};
+let liveSyncInterval = null;
+
+// Teacher Attendance State
+let selectedAttendanceClassId = null;
+let selectedAttendanceDate = new Date().toISOString().split('T')[0];
+let selectedAttendancePeriod = 1;
+let attendanceRoster = [];
+let attendanceStates = {}; // student_id -> 'present' | 'absent' | 'late'
+let attendanceRosterSearch = '';
+let isAttendanceSaving = false;
+
 // Navigation State
 let activeTab = 'overview'; // 'overview' | 'attendance' | 'timetable' | 'assignments' | 'productivity' | 'settings'
 let selectedTimetableDay = new Date().getDay(); // 0 = Sun, 1 = Mon ...
@@ -54,6 +68,7 @@ export async function initDashboard(token, user) {
   renderInitialShell();
   setupGlobalActions();
   await refreshDashboardData();
+  initLiveSyncEngine();
 }
 
 function renderInitialShell() {
@@ -114,11 +129,15 @@ function renderInitialShell() {
           ${svgBook}
           <span class="dash-tab-label">Overview</span>
         </button>
-        <button type="button" class="dash-tab-btn" data-tab="myclasses" title="Managed Classes">
+        <button type="button" class="dash-tab-btn" data-tab="attendance" title="Mark Student Attendance">
+          ${svgClock}
+          <span class="dash-tab-label">Attendance</span>
+        </button>
+        <button type="button" class="dash-tab-btn" data-tab="myclasses" title="Managed Classes & Cohorts">
           ${svgUsers}
           <span class="dash-tab-label">My Classes</span>
         </button>
-        <button type="button" class="dash-tab-btn" data-tab="timetable" title="Teaching Timetable">
+        <button type="button" class="dash-tab-btn" data-tab="timetable" title="Teaching Timetable & Scheduling">
           ${svgCal}
           <span class="dash-tab-label">Timetable</span>
         </button>
@@ -353,6 +372,63 @@ function renderInitialShell() {
         </div>
       </div>
     </div>
+
+    <!-- Teacher Timetable Class Scheduling Modal -->
+    <div id="dash-schedule-modal" class="dash-modal-backdrop" hidden>
+      <div class="dash-modal-box">
+        <button type="button" class="dash-modal-close" id="dash-schedule-close">&times;</button>
+        <h3 class="dash-modal-title">Schedule Class Period</h3>
+        <p class="dash-modal-desc">Assign a weekly lecture period, room, and timing to a specific classroom cohort.</p>
+        <div id="dash-schedule-conflict-banner" class="dash-conflict-alert" style="display:none;"></div>
+        <form id="dash-schedule-form">
+          <div style="margin-bottom:12px;">
+            <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px; color:var(--ink);">Target Class *</label>
+            <select id="schedule-class-select" required style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid var(--field-line); background:var(--paper); color:var(--ink);">
+            </select>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px;">
+            <div>
+              <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px; color:var(--ink);">Day of Week *</label>
+              <select id="schedule-day-select" required style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid var(--field-line); background:var(--paper); color:var(--ink);">
+                <option value="monday">Monday</option>
+                <option value="tuesday">Tuesday</option>
+                <option value="wednesday">Wednesday</option>
+                <option value="thursday">Thursday</option>
+                <option value="friday">Friday</option>
+                <option value="saturday">Saturday</option>
+              </select>
+            </div>
+            <div>
+              <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px; color:var(--ink);">Period Slot *</label>
+              <select id="schedule-period-select" required style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid var(--field-line); background:var(--paper); color:var(--ink);">
+                <option value="1" data-start="09:00" data-end="09:50">Hour 1 (09:00 - 09:50)</option>
+                <option value="2" data-start="09:50" data-end="10:40">Hour 2 (09:50 - 10:40)</option>
+                <option value="3" data-start="10:40" data-end="11:30">Hour 3 (10:40 - 11:30)</option>
+                <option value="4" data-start="11:30" data-end="12:20">Hour 4 (11:30 - 12:20)</option>
+                <option value="6" data-start="14:00" data-end="14:50">Hour 6 (14:00 - 14:50)</option>
+                <option value="7" data-start="14:50" data-end="15:40">Hour 7 (14:50 - 15:40)</option>
+                <option value="8" data-start="15:40" data-end="16:30">Hour 8 (15:40 - 16:30)</option>
+              </select>
+            </div>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px;">
+            <div>
+              <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px; color:var(--ink);">Room / Lecture Hall</label>
+              <input type="text" id="schedule-room-input" placeholder="e.g. Hall 401" style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid var(--field-line); background:var(--paper); color:var(--ink);" />
+            </div>
+            <div>
+              <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px; color:var(--ink);">Subject Override (Optional)</label>
+              <input type="text" id="schedule-subject-input" placeholder="Defaults to class subject" style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid var(--field-line); background:var(--paper); color:var(--ink);" />
+            </div>
+          </div>
+          <div style="display:flex; justify-content:flex-end; gap:8px;">
+            <button type="button" class="dash-action-btn" id="dash-schedule-cancel" style="background:var(--tint); color:var(--ink);">Cancel</button>
+            <button type="submit" class="dash-action-btn is-gold" id="dash-schedule-submit">Schedule Period</button>
+          </div>
+          <p id="dash-schedule-status" style="font-size:12px; margin-top:8px;"></p>
+        </form>
+      </div>
+    </div>
   `;
 }
 
@@ -495,6 +571,9 @@ function renderCurrentSpread() {
   setTimeout(() => {
     if (isTeacher) {
       switch (activeTab) {
+        case 'attendance':
+          renderTeacherAttendanceSpread(leftContent, rightContent);
+          break;
         case 'myclasses':
           renderTeacherClassesSpread(leftContent, rightContent);
           break;
@@ -1221,6 +1300,13 @@ function renderTimetableSpread(leftEl, rightEl) {
           <p class="dash-card-subtitle">Assigned faculty and lecture rooms</p>
         </div>
         <div style="display:flex; align-items:center; gap:6px;">
+          ${
+            currentUser?.role === 'teacher'
+              ? `<button type="button" class="dash-action-btn is-gold" id="btn-open-schedule-modal" style="padding:5px 12px; font-size:12px; white-space:nowrap;">
+                  + Schedule Class
+                </button>`
+              : ''
+          }
           <input
             type="text"
             id="timetable-search-input"
@@ -1266,6 +1352,13 @@ function renderTimetableSpread(leftEl, rightEl) {
     searchClear.addEventListener('click', () => {
       timetableSearchQuery = '';
       renderCurrentSpread();
+    });
+  }
+
+  const openScheduleBtn = document.getElementById('btn-open-schedule-modal');
+  if (openScheduleBtn) {
+    openScheduleBtn.addEventListener('click', () => {
+      openScheduleModal();
     });
   }
 }
@@ -1832,12 +1925,34 @@ function renderSettingsSpread(leftEl, rightEl) {
       const item = e.target.closest('.dash-assign-item');
       const id = item?.dataset?.notifId;
       if (!id) return;
+      const target = allNotifications.find((x) => x.id === id);
       try {
         await api.markNotificationRead(activeToken, id);
-        const target = allNotifications.find((x) => x.id === id);
         if (target) target.is_read = true;
-        renderCurrentSpread();
       } catch (err) {}
+
+      // Deep-linking: clicking a notification navigates directly to the respective tab/request
+      if (target) {
+        const cat = (target.category || '').toLowerCase();
+        const ref = (target.action_reference || '').toLowerCase();
+        const title = (target.title || '').toLowerCase();
+
+        if (ref.startsWith('class_invitation') || cat === 'class_invite' || title.includes('invite') || title.includes('class')) {
+          switchTab('myclasses');
+        } else if (ref.startsWith('leave_') || cat.includes('leave') || title.includes('leave')) {
+          switchTab(currentUser?.role === 'teacher' ? 'leaves' : 'overview');
+        } else if (cat.includes('attendance') || title.includes('attendance') || title.includes('threshold') || title.includes('80%')) {
+          switchTab('attendance');
+        } else if (cat.includes('assignment') || ref.startsWith('assignment') || title.includes('assignment')) {
+          switchTab(currentUser?.role === 'teacher' ? 'overview' : 'assignments');
+        } else if (cat.includes('timetable') || ref.startsWith('timetable') || title.includes('schedule') || title.includes('timetable')) {
+          switchTab('timetable');
+        } else {
+          renderCurrentSpread();
+        }
+      } else {
+        renderCurrentSpread();
+      }
     });
   }
 
@@ -1865,6 +1980,10 @@ function renderSettingsSpread(leftEl, rightEl) {
 function renderStudentClassesSpread(leftEl, rightEl) {
   const classes = myClasses || [];
 
+  if (!selectedChatClassId && classes.length > 0) {
+    selectedChatClassId = classes[0].class_id || classes[0].id;
+  }
+
   leftEl.innerHTML = `
     <div class="dash-card">
       <div class="dash-card-header">
@@ -1873,7 +1992,7 @@ function renderStudentClassesSpread(leftEl, rightEl) {
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
             My Enrolled Classes
           </h2>
-          <p class="dash-card-subtitle">Active subject enrollments and assigned faculty</p>
+          <p class="dash-card-subtitle">Select a classroom cohort to open class discussion</p>
         </div>
         <span class="dash-badge dash-badge-submitted">${classes.length} Enrolled</span>
       </div>
@@ -1883,18 +2002,22 @@ function renderStudentClassesSpread(leftEl, rightEl) {
           classes.length > 0
             ? classes
                 .map((cls) => {
+                  const cid = cls.class_id || cls.id;
                   const isActive = cls.is_active;
-                  const isAccepted = cls.membership_status === 'accepted';
+                  const isSelected = cid === selectedChatClassId;
                   return `
-              <div class="dash-assign-item" style="border-left: 3px solid ${isActive ? 'var(--gold)' : 'var(--ink-soft)'}; flex-direction:column; align-items:flex-start; gap:8px;">
+              <div class="dash-assign-item dash-class-card" data-class-id="${cid}" style="border: 2px solid ${isSelected ? 'var(--gold)' : 'transparent'}; border-left: 4px solid ${isActive ? 'var(--gold)' : 'var(--ink-soft)'}; background:${isSelected ? 'rgba(240, 180, 69, 0.08)' : 'var(--tint)'}; flex-direction:column; align-items:flex-start; gap:8px; cursor:pointer; transition:all 0.15s ease;">
                 <div style="display:flex; justify-content:space-between; width:100%; align-items:center;">
                   <div>
                     <span style="font-family:var(--display); font-size:16px; font-weight:700; color:var(--ink);">${escapeHtml(cls.name)}</span>
                     <span style="font-size:12px; color:var(--ink-soft); margin-left:8px;">${escapeHtml(cls.subject || '')}</span>
                   </div>
-                  <span class="dash-badge ${isActive ? 'dash-badge-submitted' : 'dash-badge-overdue'}">${isActive ? 'Active Class' : 'Inactive'}</span>
+                  <div style="display:flex; align-items:center; gap:6px;">
+                    ${isSelected ? '<span class="dash-badge dash-badge-pending" style="font-size:9px; padding:2px 6px;">Active Chat</span>' : ''}
+                    <span class="dash-badge ${isActive ? 'dash-badge-submitted' : 'dash-badge-overdue'}">${isActive ? 'Active Class' : 'Inactive'}</span>
+                  </div>
                 </div>
-                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:8px; width:100%; background:var(--tint); padding:8px 10px; border-radius:6px; font-size:12px;">
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:8px; width:100%; background:var(--paper); padding:8px 10px; border-radius:6px; font-size:12px; border:1px solid var(--rule);">
                   <div>
                     <span style="color:var(--ink-soft); display:block; font-size:11px;">Faculty</span>
                     <strong style="color:var(--ink);">${escapeHtml(cls.teacher_name || 'Assigned Faculty')}</strong>
@@ -1909,8 +2032,8 @@ function renderStudentClassesSpread(leftEl, rightEl) {
                     <strong style="color:var(--gold-deep); font-weight:700;">#${cls.roll_number ?? '---'}</strong>
                   </div>
                   <div>
-                    <span style="color:var(--ink-soft); display:block; font-size:11px;">Status</span>
-                    <strong style="color:var(--ink); text-transform:capitalize;">${escapeHtml(cls.membership_status || 'enrolled')}</strong>
+                    <span style="color:var(--ink-soft); display:block; font-size:11px;">Chat</span>
+                    <strong style="color:var(--gold-deep);">${isSelected ? '💬 Open' : 'Click to View'}</strong>
                   </div>
                 </div>
               </div>
@@ -1929,8 +2052,20 @@ function renderStudentClassesSpread(leftEl, rightEl) {
     </div>
   `;
 
-  // Right Page: Pending Invitations & Enrollment Guide
+  // Bind class selection card clicks
+  leftEl.querySelectorAll('.dash-class-card').forEach((card) => {
+    card.addEventListener('click', () => {
+      const cid = card.dataset.classId;
+      if (cid && cid !== selectedChatClassId) {
+        selectedChatClassId = cid;
+        renderStudentClassesSpread(leftEl, rightEl);
+      }
+    });
+  });
+
+  // Right Page: Pending Invitations & Class Chat / Discussion
   const pendingInvs = studentInvitations.filter((inv) => inv.status === 'pending');
+  const selectedClass = classes.find((c) => (c.class_id || c.id) === selectedChatClassId) || classes[0];
 
   rightEl.innerHTML = `
     <!-- Pending Class Invitations Section -->
@@ -1946,7 +2081,7 @@ function renderStudentClassesSpread(leftEl, rightEl) {
         <span class="dash-badge ${pendingInvs.length > 0 ? 'dash-badge-pending' : 'dash-badge-submitted'}">${pendingInvs.length} Pending</span>
       </div>
 
-      <div style="display:flex; flex-direction:column; gap:10px; max-height:220px; overflow-y:auto; margin-bottom:14px;">
+      <div style="display:flex; flex-direction:column; gap:10px; max-height:160px; overflow-y:auto;">
         ${
           pendingInvs.length > 0
             ? pendingInvs
@@ -1975,35 +2110,45 @@ function renderStudentClassesSpread(leftEl, rightEl) {
       </div>
     </div>
 
-    <!-- Enrollment Guide -->
-    <div class="dash-card" style="margin-top:12px;">
-      <div class="dash-card-header">
-        <div>
-          <h2 class="dash-card-title">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-            Enrollment Guide
-          </h2>
+    <!-- Class Discussion Room (Per Selected Class) or Enrollment Guide -->
+    ${
+      selectedClass
+        ? `
+      <div class="dash-card" style="margin-top:12px; display:flex; flex-direction:column;">
+        <div class="dash-card-header" style="padding-bottom:6px;">
+          <div>
+            <h2 class="dash-card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              ${escapeHtml(selectedClass.name)} Discussion
+            </h2>
+            <p class="dash-card-subtitle">${escapeHtml(selectedClass.subject || 'Academics')} &middot; Faculty: ${escapeHtml(selectedClass.teacher_name || 'Faculty')}</p>
+          </div>
+          <span class="dash-badge dash-badge-submitted">Class Room</span>
+        </div>
+
+        <div class="dash-chat-box">
+          <div class="dash-chat-messages" id="dash-chat-messages-container">
+            <p style="color:var(--ink-soft); font-size:12px; text-align:center; padding:20px 0;">Loading conversation…</p>
+          </div>
+          <form class="dash-chat-input-bar" id="dash-chat-form">
+            <input type="text" class="dash-chat-input" id="dash-chat-input" placeholder="Message ${escapeHtml(selectedClass.name)} class…" autocomplete="off" />
+            <button type="submit" class="dash-action-btn is-gold" style="padding:6px 14px; font-size:12px; font-weight:600;">Send</button>
+          </form>
         </div>
       </div>
-
-      <div style="display:flex; flex-direction:column; gap:10px; font-size:12px; line-height:1.5; color:var(--ink);">
-        <p style="margin:0; color:var(--ink-soft);">
+      `
+        : `
+      <div class="dash-card" style="margin-top:12px;">
+        <div class="dash-card-header">
+          <h2 class="dash-card-title">Enrollment Guide</h2>
+        </div>
+        <p style="font-size:12px; line-height:1.5; color:var(--ink-soft); margin:0;">
           Provide your Public Student ID <strong>${escapeHtml(currentUser?.public_id || 'S------')}</strong> to your teacher. Once invited, you can accept above to join their roster and start tracking attendance.
         </p>
-        <div style="display:flex; gap:10px; margin-top:4px;">
-          <button type="button" class="dash-action-btn is-gold" id="btn-classes-leave-apply" style="font-size:11px; padding:5px 10px;">
-            Apply Leave
-          </button>
-          <button type="button" class="dash-action-btn" id="btn-classes-att-flip" style="background:var(--btn); color:var(--btn-fg); font-size:11px; padding:5px 10px;">
-            View Attendance
-          </button>
-        </div>
       </div>
-    </div>
+      `
+    }
   `;
-
-  document.getElementById('btn-classes-leave-apply')?.addEventListener('click', openLeaveModal);
-  document.getElementById('btn-classes-att-flip')?.addEventListener('click', () => switchTab('attendance'));
 
   // Bind invitation accept/decline buttons
   rightEl.querySelectorAll('.btn-inv-action').forEach((btn) => {
@@ -2014,7 +2159,7 @@ function renderStudentClassesSpread(leftEl, rightEl) {
       try {
         if (action === 'accept') {
           await api.acceptInvitation(activeToken, id);
-          alert('You have joined the class!');
+          showLiveToast('You have joined the class!');
         } else {
           await api.declineInvitation(activeToken, id);
         }
@@ -2025,6 +2170,51 @@ function renderStudentClassesSpread(leftEl, rightEl) {
       }
     });
   });
+
+  // Bind Class Discussion Form
+  if (selectedClass) {
+    const chatForm = document.getElementById('dash-chat-form');
+    const chatInput = document.getElementById('dash-chat-input');
+    const targetCid = selectedClass.class_id || selectedClass.id;
+
+    if (chatForm && chatInput) {
+      chatForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const content = chatInput.value.trim();
+        if (!content || !targetCid) return;
+
+        chatInput.value = '';
+        const container = document.getElementById('dash-chat-messages-container');
+
+        // Optimistic append
+        const tempMsg = {
+          id: 'temp-' + Date.now(),
+          class_group_id: targetCid,
+          sender_user_id: currentUser?.id,
+          sender_name: currentUser?.full_name || 'Me',
+          sender_role: currentUser?.role || 'student',
+          sender_public_id: currentUser?.public_id || '',
+          content,
+          created_at: new Date().toISOString(),
+        };
+
+        if (!classMessagesMap[targetCid]) classMessagesMap[targetCid] = [];
+        classMessagesMap[targetCid].push(tempMsg);
+        renderChatMessagesList(container, classMessagesMap[targetCid]);
+
+        try {
+          const sent = await api.postClassMessage(activeToken, targetCid, content);
+          const idx = classMessagesMap[targetCid].findIndex((m) => m.id === tempMsg.id);
+          if (idx !== -1) classMessagesMap[targetCid][idx] = sent;
+          renderChatMessagesList(container, classMessagesMap[targetCid]);
+        } catch (err) {
+          alert('Failed to send message: ' + (err.message || 'Error'));
+        }
+      });
+    }
+
+    loadAndRenderClassMessages(targetCid);
+  }
 }
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -2179,6 +2369,330 @@ function renderTeacherOverviewSpread(leftEl, rightEl) {
   document.getElementById('btn-teacher-quick-sync')?.addEventListener('click', refreshDashboardData);
 }
 
+/* ────────────────────────────────────────────────────────────────────────────
+   TEACHER: ATTENDANCE SPREAD (Period-by-Period Bulk Attendance Verification)
+   ──────────────────────────────────────────────────────────────────────────── */
+async function renderTeacherAttendanceSpread(leftEl, rightEl) {
+  const classes = teacherClasses || [];
+  if (!selectedAttendanceClassId && classes.length > 0) {
+    selectedAttendanceClassId = classes[0].id;
+  }
+
+  // Left Page: Target Class, Date, Period, Bulk actions, and Save button
+  leftEl.innerHTML = `
+    <div class="dash-card">
+      <div class="dash-card-header">
+        <div>
+          <h2 class="dash-card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            Attendance Session Registry
+          </h2>
+          <p class="dash-card-subtitle">Mark and verify student attendance per period</p>
+        </div>
+      </div>
+
+      ${
+        classes.length > 0
+          ? `
+        <div style="display:flex; flex-direction:column; gap:12px;">
+          <div>
+            <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px; color:var(--ink);">Target Class *</label>
+            <select id="teacher-att-class-select" style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid var(--field-line); background:var(--paper); color:var(--ink); font-size:13px;">
+              ${classes.map((c) => `<option value="${c.id}" ${c.id === selectedAttendanceClassId ? 'selected' : ''}>${escapeHtml(c.name)} (${escapeHtml(c.subject)})</option>`).join('')}
+            </select>
+          </div>
+
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div>
+              <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px; color:var(--ink);">Session Date *</label>
+              <input type="date" id="teacher-att-date" value="${selectedAttendanceDate}" style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid var(--field-line); background:var(--paper); color:var(--ink); font-size:13px;" />
+            </div>
+            <div>
+              <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px; color:var(--ink);">Period Slot *</label>
+              <select id="teacher-att-period" style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid var(--field-line); background:var(--paper); color:var(--ink); font-size:13px;">
+                <option value="1" ${selectedAttendancePeriod === 1 ? 'selected' : ''}>Hour 1 (09:00 - 09:50)</option>
+                <option value="2" ${selectedAttendancePeriod === 2 ? 'selected' : ''}>Hour 2 (09:50 - 10:40)</option>
+                <option value="3" ${selectedAttendancePeriod === 3 ? 'selected' : ''}>Hour 3 (10:40 - 11:30)</option>
+                <option value="4" ${selectedAttendancePeriod === 4 ? 'selected' : ''}>Hour 4 (11:30 - 12:20)</option>
+                <option value="6" ${selectedAttendancePeriod === 6 ? 'selected' : ''}>Hour 6 (14:00 - 14:50)</option>
+                <option value="7" ${selectedAttendancePeriod === 7 ? 'selected' : ''}>Hour 7 (14:50 - 15:40)</option>
+                <option value="8" ${selectedAttendancePeriod === 8 ? 'selected' : ''}>Hour 8 (15:40 - 16:30)</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="display:flex; gap:8px; margin-top:4px;">
+            <button type="button" class="dash-action-btn" id="btn-att-mark-all-p" style="flex:1; font-size:11px; padding:6px; background:rgba(46,125,50,0.15); color:#2E7D32; border:1px solid rgba(46,125,50,0.3); font-weight:600;">Mark All Present</button>
+            <button type="button" class="dash-action-btn" id="btn-att-mark-all-a" style="flex:1; font-size:11px; padding:6px; background:rgba(198,40,40,0.12); color:#C62828; border:1px solid rgba(198,40,40,0.3); font-weight:600;">Mark All Absent</button>
+          </div>
+
+          <div style="margin-top:10px;">
+            <button type="button" class="dash-action-btn is-gold" id="btn-save-attendance" style="width:100%; padding:10px; font-size:13px; font-weight:700;">
+              💾 Save Attendance Records
+            </button>
+          </div>
+          <div id="teacher-att-status" style="font-size:12px; margin-top:4px;"></div>
+        </div>
+      `
+          : `
+        <div style="text-align:center; padding:30px 10px;">
+          <p style="color:var(--ink-soft); font-size:13px;">No created classes found. Please create a class first from the "My Classes" tab.</p>
+          <button type="button" class="dash-action-btn is-gold" id="btn-att-goto-classes" style="font-size:12px; padding:6px 14px; margin-top:8px;">Go to My Classes</button>
+        </div>
+      `
+      }
+    </div>
+  `;
+
+  document.getElementById('btn-att-goto-classes')?.addEventListener('click', () => switchTab('myclasses'));
+
+  const classSelect = document.getElementById('teacher-att-class-select');
+  if (classSelect) {
+    classSelect.addEventListener('change', async (e) => {
+      selectedAttendanceClassId = e.target.value;
+      await fetchAndRenderAttendanceRoster(rightEl);
+    });
+  }
+
+  const dateInput = document.getElementById('teacher-att-date');
+  if (dateInput) {
+    dateInput.addEventListener('change', (e) => {
+      selectedAttendanceDate = e.target.value;
+    });
+  }
+
+  const periodSelect = document.getElementById('teacher-att-period');
+  if (periodSelect) {
+    periodSelect.addEventListener('change', (e) => {
+      selectedAttendancePeriod = parseInt(e.target.value, 10);
+    });
+  }
+
+  document.getElementById('btn-att-mark-all-p')?.addEventListener('click', () => {
+    attendanceRoster.forEach((s) => {
+      attendanceStates[s.student_id] = 'present';
+    });
+    renderRosterList(rightEl);
+  });
+
+  document.getElementById('btn-att-mark-all-a')?.addEventListener('click', () => {
+    attendanceRoster.forEach((s) => {
+      attendanceStates[s.student_id] = 'absent';
+    });
+    renderRosterList(rightEl);
+  });
+
+  document.getElementById('btn-save-attendance')?.addEventListener('click', async () => {
+    if (isAttendanceSaving || !selectedAttendanceClassId) return;
+    const statusEl = document.getElementById('teacher-att-status');
+    const saveBtn = document.getElementById('btn-save-attendance');
+
+    if (attendanceRoster.length === 0) {
+      if (statusEl) {
+        statusEl.style.color = 'var(--gold-deep)';
+        statusEl.textContent = 'No enrolled students in this class to record attendance for.';
+      }
+      return;
+    }
+
+    isAttendanceSaving = true;
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Saving records…';
+    }
+    if (statusEl) statusEl.textContent = '';
+
+    try {
+      const student_states = attendanceRoster.map((s) => ({
+        student_id: s.student_id,
+        state: attendanceStates[s.student_id] || 'present',
+      }));
+
+      const res = await api.bulkMarkAttendance(activeToken, {
+        class_group_id: selectedAttendanceClassId,
+        session_date: selectedAttendanceDate,
+        period_number: selectedAttendancePeriod,
+        student_states,
+      });
+
+      if (statusEl) {
+        statusEl.style.color = '#2E7D32';
+        statusEl.textContent = `✓ Saved! ${res.marked_count ?? student_states.length} student records updated for Hour ${selectedAttendancePeriod}.`;
+      }
+      showLiveToast(`✓ Attendance marked successfully for ${res.class_name || 'Class'}!`);
+      refreshDashboardData();
+    } catch (err) {
+      if (statusEl) {
+        statusEl.style.color = 'var(--danger)';
+        statusEl.textContent = err.message || 'Failed to save attendance records';
+      }
+    } finally {
+      isAttendanceSaving = false;
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = '💾 Save Attendance Records';
+      }
+    }
+  });
+
+  // Right Page: Fetch and display Roster
+  await fetchAndRenderAttendanceRoster(rightEl);
+}
+
+async function fetchAndRenderAttendanceRoster(rightEl) {
+  if (!rightEl) return;
+  if (!selectedAttendanceClassId) {
+    rightEl.innerHTML = `
+      <div class="dash-card">
+        <p style="color:var(--ink-soft); font-size:13px; text-align:center; padding:30px 0;">Select a classroom to load its roster.</p>
+      </div>
+    `;
+    return;
+  }
+
+  rightEl.innerHTML = `
+    <div class="dash-card">
+      <div class="dash-card-header">
+        <div>
+          <h2 class="dash-card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            Student Roster
+          </h2>
+          <p class="dash-card-subtitle">Loading classroom roster…</p>
+        </div>
+      </div>
+      <p style="color:var(--ink-soft); font-size:13px; text-align:center; padding:30px 0;">Fetching students…</p>
+    </div>
+  `;
+
+  try {
+    const res = await api.getClassAttendanceRoster(activeToken, selectedAttendanceClassId);
+    attendanceRoster = res.students || [];
+    attendanceRoster.forEach((s) => {
+      if (!attendanceStates[s.student_id]) {
+        attendanceStates[s.student_id] = 'present';
+      }
+    });
+    renderRosterList(rightEl);
+  } catch (err) {
+    rightEl.innerHTML = `
+      <div class="dash-card">
+        <div class="dash-card-header">
+          <h2 class="dash-card-title">Student Roster</h2>
+        </div>
+        <p style="color:var(--danger); font-size:13px; padding:20px 0; text-align:center;">Failed to load roster: ${escapeHtml(err.message)}</p>
+      </div>
+    `;
+  }
+}
+
+function renderRosterList(rightEl) {
+  if (!rightEl) return;
+
+  const currentClass = teacherClasses.find((c) => c.id === selectedAttendanceClassId);
+  const className = currentClass ? currentClass.name : 'Class';
+
+  let pCount = 0;
+  let aCount = 0;
+  let lCount = 0;
+  attendanceRoster.forEach((s) => {
+    const state = attendanceStates[s.student_id] || 'present';
+    if (state === 'present') pCount++;
+    else if (state === 'absent') aCount++;
+    else if (state === 'late') lCount++;
+  });
+
+  const filtered = attendanceRoster.filter((s) => {
+    if (!attendanceRosterSearch) return true;
+    const q = attendanceRosterSearch.toLowerCase();
+    return (
+      (s.full_name || '').toLowerCase().includes(q) ||
+      (s.public_id || '').toLowerCase().includes(q) ||
+      (s.email || '').toLowerCase().includes(q)
+    );
+  });
+
+  rightEl.innerHTML = `
+    <div class="dash-card">
+      <div class="dash-card-header" style="flex-wrap:wrap; gap:8px;">
+        <div>
+          <h2 class="dash-card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            ${escapeHtml(className)} Roster (${attendanceRoster.length})
+          </h2>
+          <div style="display:flex; gap:8px; margin-top:4px; font-size:11px;">
+            <span style="color:#2E7D32; font-weight:600;">Present: ${pCount}</span>
+            <span style="color:#C62828; font-weight:600;">Absent: ${aCount}</span>
+            <span style="color:var(--gold-deep); font-weight:600;">Late: ${lCount}</span>
+          </div>
+        </div>
+        <div>
+          <input
+            type="text"
+            id="roster-search-input"
+            value="${escapeHtml(attendanceRosterSearch)}"
+            placeholder="Search student or ID…"
+            style="padding:5px 9px; font-size:12px; border:1px solid var(--field-line); border-radius:6px; background:var(--paper); color:var(--ink); width:150px;"
+          />
+        </div>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:8px; max-height:430px; overflow-y:auto; padding-right:4px;">
+        ${
+          filtered.length > 0
+            ? filtered
+                .map((student) => {
+                  const state = attendanceStates[student.student_id] || 'present';
+                  return `
+              <div class="dash-assign-item" style="padding:8px 12px; justify-content:space-between; align-items:center;">
+                <div>
+                  <strong style="color:var(--ink); font-size:13px;">${escapeHtml(student.full_name)}</strong>
+                  <span style="font-size:11px; color:var(--ink-soft); margin-left:6px;">(${escapeHtml(student.public_id)})</span>
+                  <span style="display:block; font-size:11px; color:var(--gold-deep); font-weight:600;">Roll #${student.roll_number ?? '—'}</span>
+                </div>
+                <div class="dash-att-btn-group" data-student-id="${student.student_id}">
+                  <button type="button" class="dash-att-btn is-present ${state === 'present' ? 'is-active' : ''}" data-state="present">P</button>
+                  <button type="button" class="dash-att-btn is-absent ${state === 'absent' ? 'is-active' : ''}" data-state="absent">A</button>
+                  <button type="button" class="dash-att-btn is-late ${state === 'late' ? 'is-active' : ''}" data-state="late">L</button>
+                </div>
+              </div>
+            `;
+                })
+                .join('')
+            : `
+            <div style="text-align:center; padding:30px 10px;">
+              <p style="color:var(--ink-soft); font-size:13px;">No enrolled students found.</p>
+            </div>
+            `
+        }
+      </div>
+    </div>
+  `;
+
+  // Bind roster search
+  const searchInput = rightEl.querySelector('#roster-search-input');
+  if (searchInput) {
+    searchInput.addEventListener('input', (e) => {
+      attendanceRosterSearch = e.target.value;
+      renderRosterList(rightEl);
+    });
+  }
+
+  // Bind individual attendance toggle buttons
+  rightEl.querySelectorAll('.dash-att-btn-group').forEach((group) => {
+    group.addEventListener('click', (e) => {
+      const btn = e.target.closest('.dash-att-btn');
+      if (!btn) return;
+      const studentId = group.dataset.studentId;
+      const state = btn.dataset.state;
+      if (studentId && state) {
+        attendanceStates[studentId] = state;
+        renderRosterList(rightEl);
+      }
+    });
+  });
+}
+
 function renderTeacherClassesSpread(leftEl, rightEl) {
   const classes = teacherClasses || [];
 
@@ -2234,6 +2748,9 @@ function renderTeacherClassesSpread(leftEl, rightEl) {
                   </div>
                 </div>
                 <div style="display:flex; justify-content:flex-end; gap:8px; width:100%; margin-top:2px;">
+                  <button type="button" class="dash-action-btn btn-teacher-class-chat" data-class-id="${cls.id}" data-class-name="${escapeHtml(cls.name)}" style="background:var(--paper); border:1px solid var(--gold); color:var(--ink); padding:4px 10px; font-size:11px;">
+                    💬 Discussion
+                  </button>
                   <button type="button" class="dash-action-btn btn-class-roster" data-class-id="${cls.id}" data-class-name="${escapeHtml(cls.name)}" style="background:var(--tint); color:var(--ink); padding:4px 10px; font-size:11px;">
                     View Roster (${cls.student_count ?? 0})
                   </button>
@@ -2366,6 +2883,85 @@ function renderTeacherClassesSpread(leftEl, rightEl) {
   leftEl.querySelectorAll('.btn-class-roster').forEach((btn) => {
     btn.addEventListener('click', () => {
       openRosterModal(btn.dataset.classId, btn.dataset.className);
+    });
+  });
+
+  // Bind Teacher Class Chat / Discussion Room
+  leftEl.querySelectorAll('.btn-teacher-class-chat').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const classId = btn.dataset.classId;
+      const className = btn.dataset.className;
+      selectedChatClassId = classId;
+
+      rightEl.innerHTML = `
+        <div class="dash-card" style="display:flex; flex-direction:column; min-height:480px;">
+          <div class="dash-card-header" style="padding-bottom:6px;">
+            <div>
+              <h2 class="dash-card-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                ${escapeHtml(className)} Discussion
+              </h2>
+              <p class="dash-card-subtitle">Active classroom channel for enrolled students & faculty</p>
+            </div>
+            <button type="button" class="dash-action-btn" id="btn-back-to-invite" style="padding:4px 8px; font-size:11px; background:var(--tint); color:var(--ink);">
+              &larr; Quick Invite
+            </button>
+          </div>
+
+          <div class="dash-chat-box" style="flex:1;">
+            <div class="dash-chat-messages" id="dash-chat-messages-container">
+              <p style="color:var(--ink-soft); font-size:12px; text-align:center; padding:20px 0;">Loading conversation…</p>
+            </div>
+            <form class="dash-chat-input-bar" id="dash-chat-form">
+              <input type="text" class="dash-chat-input" id="dash-chat-input" placeholder="Post announcement or reply to ${escapeHtml(className)}…" autocomplete="off" />
+              <button type="submit" class="dash-action-btn is-gold" style="padding:6px 14px; font-size:12px; font-weight:600;">Send</button>
+            </form>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('btn-back-to-invite')?.addEventListener('click', () => {
+        renderTeacherClassesSpread(leftEl, rightEl);
+      });
+
+      const chatForm = document.getElementById('dash-chat-form');
+      const chatInput = document.getElementById('dash-chat-input');
+      if (chatForm && chatInput) {
+        chatForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const content = chatInput.value.trim();
+          if (!content || !classId) return;
+
+          chatInput.value = '';
+          const container = document.getElementById('dash-chat-messages-container');
+
+          const tempMsg = {
+            id: 'temp-' + Date.now(),
+            class_group_id: classId,
+            sender_user_id: currentUser?.id,
+            sender_name: currentUser?.full_name || 'Faculty',
+            sender_role: 'teacher',
+            sender_public_id: currentUser?.public_id || '',
+            content,
+            created_at: new Date().toISOString(),
+          };
+
+          if (!classMessagesMap[classId]) classMessagesMap[classId] = [];
+          classMessagesMap[classId].push(tempMsg);
+          renderChatMessagesList(container, classMessagesMap[classId]);
+
+          try {
+            const sent = await api.postClassMessage(activeToken, classId, content);
+            const idx = classMessagesMap[classId].findIndex((m) => m.id === tempMsg.id);
+            if (idx !== -1) classMessagesMap[classId][idx] = sent;
+            renderChatMessagesList(container, classMessagesMap[classId]);
+          } catch (err) {
+            alert('Failed to send message: ' + (err.message || 'Error'));
+          }
+        });
+      }
+
+      loadAndRenderClassMessages(classId);
     });
   });
 
@@ -2598,6 +3194,7 @@ function setupGlobalActions() {
   setupCreateClassModal();
   setupInviteStudentModal();
   setupRosterModal();
+  setupScheduleModal();
 }
 
 function switchTab(tabName) {
@@ -2914,6 +3511,129 @@ async function openRosterModal(classId, className) {
   }
 }
 
+/* ── Schedule Class Period Modal Engine ───────────────────────────────────── */
+function setupScheduleModal() {
+  const modal = document.getElementById('dash-schedule-modal');
+  const closeBtn = document.getElementById('dash-schedule-close');
+  const cancelBtn = document.getElementById('dash-schedule-cancel');
+  const form = document.getElementById('dash-schedule-form');
+
+  if (closeBtn) closeBtn.addEventListener('click', () => { modal.hidden = true; });
+  if (cancelBtn) cancelBtn.addEventListener('click', () => { modal.hidden = true; });
+
+  if (form) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const statusEl = document.getElementById('dash-schedule-status');
+      const submitBtn = document.getElementById('dash-schedule-submit');
+      const conflictBanner = document.getElementById('dash-schedule-conflict-banner');
+
+      const classId = document.getElementById('schedule-class-select')?.value;
+      const dayOfWeek = document.getElementById('schedule-day-select')?.value;
+      const periodSelect = document.getElementById('schedule-period-select');
+      const selectedOption = periodSelect?.options[periodSelect.selectedIndex];
+      const periodNum = parseInt(periodSelect?.value || '1', 10);
+      const startTime = selectedOption?.dataset?.start || '09:00';
+      const endTime = selectedOption?.dataset?.end || '09:50';
+      const room = document.getElementById('schedule-room-input')?.value?.trim() || null;
+      const subjectOverride = document.getElementById('schedule-subject-input')?.value?.trim() || null;
+
+      if (!classId || !dayOfWeek) {
+        if (statusEl) {
+          statusEl.style.color = 'var(--danger)';
+          statusEl.textContent = 'Please choose a class and day.';
+        }
+        return;
+      }
+
+      if (conflictBanner) conflictBanner.style.display = 'none';
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Checking conflict…';
+      if (statusEl) statusEl.textContent = '';
+
+      try {
+        // Step 1: Check conflicts
+        const conflictRes = await api.checkTimetableConflicts(activeToken, {
+          classId,
+          dayOfWeek,
+          startTime,
+          endTime,
+        });
+
+        if (conflictRes && conflictRes.conflicts && conflictRes.conflicts.length > 0) {
+          const c = conflictRes.conflicts[0];
+          const msg = `⚠️ Schedule Conflict: You already have a class scheduled for "${c.subject || c.class_name || 'Class'}" at ${c.start_time}–${c.end_time} on ${dayOfWeek.toUpperCase()}! Please pick another period.`;
+          if (conflictBanner) {
+            conflictBanner.textContent = msg;
+            conflictBanner.style.display = 'flex';
+          }
+          showLiveToast(msg, 6000);
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Schedule Period';
+          return;
+        }
+
+        // Step 2: Create slot
+        submitBtn.textContent = 'Scheduling…';
+        await api.createTimetableSlot(activeToken, classId, {
+          day_of_week: dayOfWeek,
+          period_number: periodNum,
+          start_time: startTime,
+          end_time: endTime,
+          room,
+          subject_override: subjectOverride,
+        });
+
+        if (statusEl) {
+          statusEl.style.color = '#2E7D32';
+          statusEl.textContent = 'Period scheduled successfully!';
+        }
+        showLiveToast('✓ Class period scheduled without conflicts!');
+
+        setTimeout(() => {
+          modal.hidden = true;
+          form.reset();
+          refreshDashboardData();
+        }, 800);
+      } catch (err) {
+        const errorMsg = err.message || 'Failed to schedule period';
+        if (err.status === 409 || errorMsg.toLowerCase().includes('conflict')) {
+          if (conflictBanner) {
+            conflictBanner.textContent = `⚠️ Schedule Conflict: Same timing selected for another class on ${dayOfWeek}!`;
+            conflictBanner.style.display = 'flex';
+          }
+          showLiveToast('⚠️ Timetable conflict detected: Period overlaps with another class.', 5000);
+        } else if (statusEl) {
+          statusEl.style.color = 'var(--danger)';
+          statusEl.textContent = errorMsg;
+        }
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Schedule Period';
+      }
+    });
+  }
+}
+
+function openScheduleModal(preselectedClassId = null) {
+  const modal = document.getElementById('dash-schedule-modal');
+  if (!modal) return;
+
+  const select = document.getElementById('schedule-class-select');
+  if (select) {
+    select.innerHTML = (teacherClasses || [])
+      .map((c) => `<option value="${c.id}" ${c.id === preselectedClassId ? 'selected' : ''}>${escapeHtml(c.name)} (${escapeHtml(c.subject)})</option>`)
+      .join('');
+  }
+
+  const conflictBanner = document.getElementById('dash-schedule-conflict-banner');
+  if (conflictBanner) conflictBanner.style.display = 'none';
+  const statusEl = document.getElementById('dash-schedule-status');
+  if (statusEl) statusEl.textContent = '';
+
+  modal.hidden = false;
+}
+
 /* ── Customizable Focus Timer Engine ───────────────────────────────────────── */
 function setupTimerModal() {
   const modal = document.getElementById('dash-timer-modal');
@@ -3188,4 +3908,147 @@ function escapeHtml(str) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;');
+}
+
+/* ── Class Discussion Chat Engine ─────────────────────────────────────────── */
+function renderChatMessagesList(container, messages) {
+  if (!container) return;
+  if (!messages || messages.length === 0) {
+    container.innerHTML = `
+      <div style="text-align:center; padding:30px 10px; color:var(--ink-soft); font-size:12px;">
+        <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom:6px;"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <p style="margin:0; font-weight:600;">Classroom Discussion is open</p>
+        <p style="margin:4px 0 0 0;">Be the first to share notes, questions, or updates with your classmates!</p>
+      </div>
+    `;
+    return;
+  }
+
+  const isAtBottom = container.scrollHeight - container.scrollTop <= container.clientHeight + 60;
+
+  container.innerHTML = messages
+    .map((msg) => {
+      const isMine = msg.sender_user_id === currentUser?.id || msg.sender_public_id === currentUser?.public_id;
+      const isFaculty = msg.sender_role === 'teacher';
+      const timeStr = msg.created_at ? new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+
+      return `
+      <div class="dash-chat-msg ${isMine ? 'is-mine' : ''} ${isFaculty ? 'is-faculty' : ''}">
+        <div class="dash-chat-meta">
+          <span class="dash-chat-sender">${escapeHtml(msg.sender_name)}</span>
+          <span class="dash-badge ${isFaculty ? 'dash-badge-pending' : 'dash-badge-submitted'}" style="font-size:9px; padding:1px 5px;">
+            ${isFaculty ? 'Faculty' : 'Student'}
+          </span>
+          <span class="dash-chat-time">${timeStr}</span>
+        </div>
+        <div class="dash-chat-body">${escapeHtml(msg.content)}</div>
+      </div>
+    `;
+    })
+    .join('');
+
+  if (isAtBottom) {
+    container.scrollTop = container.scrollHeight;
+  }
+}
+
+async function loadAndRenderClassMessages(classId) {
+  const container = document.getElementById('dash-chat-messages-container');
+  if (!container) return;
+
+  if (classMessagesMap[classId]) {
+    renderChatMessagesList(container, classMessagesMap[classId]);
+  } else {
+    container.innerHTML = '<p style="color:var(--ink-soft); font-size:12px; text-align:center; padding:20px 0;">Loading conversation…</p>';
+  }
+
+  try {
+    const messages = await api.getClassMessages(activeToken, classId, 100);
+    classMessagesMap[classId] = messages || [];
+    renderChatMessagesList(container, classMessagesMap[classId]);
+    container.scrollTop = container.scrollHeight;
+  } catch (err) {
+    container.innerHTML = `<p style="color:var(--danger); font-size:12px; text-align:center; padding:20px 0;">Failed to load messages: ${escapeHtml(err.message)}</p>`;
+  }
+}
+
+/* ── Live Toast Notification ──────────────────────────────────────────────── */
+function showLiveToast(message, duration = 4000) {
+  const existing = document.getElementById('dash-live-toast-el');
+  if (existing) existing.remove();
+
+  const toast = document.createElement('div');
+  toast.id = 'dash-live-toast-el';
+  toast.className = 'dash-live-toast';
+  toast.innerHTML = `<span>${message}</span>`;
+  document.body.appendChild(toast);
+
+  setTimeout(() => {
+    if (toast.parentNode) toast.parentNode.removeChild(toast);
+  }, duration);
+}
+
+/* ── Background Live Sync Engine (Polling without manual page reload) ──────── */
+function initLiveSyncEngine() {
+  if (liveSyncInterval) clearInterval(liveSyncInterval);
+
+  liveSyncInterval = setInterval(async () => {
+    if (!activeToken) return;
+
+    try {
+      const isTeacher = currentUser?.role === 'teacher';
+
+      // 1. For students: check pending invitations quietly
+      if (!isTeacher) {
+        const invRes = await api.getStudentInvitations(activeToken).catch(() => null);
+        if (invRes && Array.isArray(invRes)) {
+          const prevPending = (studentInvitations || []).filter((i) => i.status === 'pending');
+          const newPending = invRes.filter((i) => i.status === 'pending');
+
+          const prevIds = new Set(prevPending.map((p) => p.id));
+          const newlyAdded = newPending.filter((p) => !prevIds.has(p.id));
+
+          if (newlyAdded.length > 0) {
+            const first = newlyAdded[0];
+            showLiveToast(`🎉 New Class Invitation: You were invited to ${first.class_name} by ${first.inviter_name || 'Faculty'}!`, 5000);
+            studentInvitations = invRes;
+
+            // If user is currently looking at My Classes tab, re-render smoothly
+            if (activeTab === 'myclasses') {
+              const leftEl = document.getElementById('dash-left-content');
+              const rightEl = document.getElementById('dash-right-content');
+              if (leftEl && rightEl) {
+                renderStudentClassesSpread(leftEl, rightEl);
+              }
+            }
+          } else {
+            studentInvitations = invRes;
+          }
+        }
+      }
+
+      // 2. Class chat auto-refresh: if currently on 'myclasses' tab and chat is open
+      if (activeTab === 'myclasses' && selectedChatClassId) {
+        const msgContainer = document.getElementById('dash-chat-messages-container');
+        if (msgContainer) {
+          const freshMessages = await api.getClassMessages(activeToken, selectedChatClassId, 100).catch(() => null);
+          if (freshMessages && Array.isArray(freshMessages)) {
+            const cached = classMessagesMap[selectedChatClassId] || [];
+            if (freshMessages.length !== cached.length || (freshMessages[freshMessages.length - 1]?.id !== cached[cached.length - 1]?.id)) {
+              classMessagesMap[selectedChatClassId] = freshMessages;
+              renderChatMessagesList(msgContainer, freshMessages);
+            }
+          }
+        }
+      }
+
+      // 3. Update notifications counter quietly
+      const notifs = await api.getNotifications(activeToken, 20).catch(() => null);
+      if (notifs && Array.isArray(notifs)) {
+        allNotifications = notifs;
+      }
+    } catch (err) {
+      // Quiet background check
+    }
+  }, 4000);
 }
