@@ -64,13 +64,15 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     configure_logging("DEBUG" if settings.APP_ENV == "development" else "INFO")
     log.info("Tempest Progress Tracker starting", extra={"env": settings.APP_ENV})
 
-    if settings.APP_ENV in ("development", "test"):
-        # Auto-create tables in dev/test; production relies on Alembic.
+    # Ensure all tables exist in database as an automatic safeguard
+    try:
         import app.models  # noqa: F401 — registers all ORM tables in Base.metadata
         from app.core.database import Base, engine
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
-        log.info("Database tables ensured (dev/test mode)")
+        log.info("Database tables ensured")
+    except Exception as e:
+        log.warning(f"Could not automatically ensure tables on startup: {e}")
 
     yield
     try:

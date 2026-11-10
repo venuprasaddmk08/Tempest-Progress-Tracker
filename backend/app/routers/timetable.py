@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.dependencies.auth import get_current_user, require_student, require_teacher
 from app.dependencies.db import get_db
 from app.models.enums import DayOfWeek
-from app.models.user import User
+from app.models.user import StudentProfile, TeacherProfile, User
 from app.schemas.timetable import (
     ConflictCheckResponse,
     CreateSlotRequest,
@@ -131,8 +131,15 @@ async def get_teacher_upcoming_schedule(
     db: AsyncSession = Depends(get_db),
 ):
     service = TimetableService(db)
+    teacher = user.teacher_profile
+    if not teacher:
+        from sqlalchemy import select
+        stmt = select(TeacherProfile).where(TeacherProfile.user_id == user.id)
+        teacher = (await db.execute(stmt)).scalar_one_or_none()
+        if not teacher:
+            return []
     start = start_date or date.today()
-    return await service.get_teacher_upcoming_schedule(user.teacher_profile, start, days=days)
+    return await service.get_teacher_upcoming_schedule(teacher, start, days=days)
 
 
 @router.get("/student/upcoming", response_model=List[ScheduledClassItem])
@@ -143,8 +150,15 @@ async def get_student_upcoming_schedule(
     db: AsyncSession = Depends(get_db),
 ):
     service = TimetableService(db)
+    student = user.student_profile
+    if not student:
+        from sqlalchemy import select
+        stmt = select(StudentProfile).where(StudentProfile.user_id == user.id)
+        student = (await db.execute(stmt)).scalar_one_or_none()
+        if not student:
+            return []
     start = start_date or date.today()
-    return await service.get_student_upcoming_schedule(user.student_profile, start, days=days)
+    return await service.get_student_upcoming_schedule(student, start, days=days)
 
 
 @router.post("/classes/{class_id}/exceptions", response_model=ScheduleExceptionResponse, status_code=status.HTTP_201_CREATED)

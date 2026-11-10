@@ -432,13 +432,20 @@ function renderInitialShell() {
   `;
 }
 
+function getLocalDateStr(dateObj = new Date()) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 export async function refreshDashboardData() {
   if (!activeToken) return;
 
   const refreshBtn = document.getElementById('dash-btn-refresh');
   if (refreshBtn) refreshBtn.style.transform = 'rotate(180deg)';
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = getLocalDateStr();
 
   try {
     const isTeacher = currentUser?.role === 'teacher';
@@ -3802,11 +3809,17 @@ function getFilteredTimetable(dayIdx) {
   if (!currentTimetable || currentTimetable.length === 0) return [];
   const daysOfWeek = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const targetDay = daysOfWeek[dayIdx]?.toLowerCase();
+  const targetShort = targetDay ? targetDay.slice(0, 3) : '';
 
   return currentTimetable.filter((slot) => {
     if (!slot) return false;
     const d = (slot.day_of_week || '').toLowerCase();
-    const dayMatches = d.includes(targetDay) || (slot.date && new Date(slot.date).getDay() === dayIdx);
+    const dayMatches =
+      d === targetDay ||
+      d === targetShort ||
+      d.includes(targetDay) ||
+      (targetDay && targetDay.includes(d)) ||
+      (slot.date && new Date(slot.date + 'T00:00:00').getDay() === dayIdx);
     if (!dayMatches) return false;
 
     if (timetableSearchQuery && timetableSearchQuery.trim()) {
@@ -4053,7 +4066,38 @@ function initLiveSyncEngine() {
         }
       }
 
-      // 3. Update notifications counter quietly
+      // 3. Timetable Live Sync: keeps scheduled periods up-to-date in real-time
+      const localTodayStr = getLocalDateStr();
+      if (!isTeacher) {
+        const freshTimetable = await api.getStudentTimetable(activeToken, localTodayStr, 14).catch(() => null);
+        if (freshTimetable && Array.isArray(freshTimetable)) {
+          const prevKeys = (currentTimetable || []).map((s) => `${s.slot_id}_${s.date}_${s.start_time}`).sort().join('|');
+          const newKeys = freshTimetable.map((s) => `${s.slot_id}_${s.date}_${s.start_time}`).sort().join('|');
+
+          if (prevKeys !== newKeys) {
+            const wasEmpty = (currentTimetable || []).length === 0;
+            currentTimetable = freshTimetable;
+            if (!wasEmpty && freshTimetable.length > 0) {
+              showLiveToast('📅 Timetable updated: A newly scheduled lecture is now live!', 4500);
+            }
+            if (activeTab === 'overview' || activeTab === 'timetable') {
+              renderCurrentSpread();
+            }
+          }
+        }
+      } else if (activeTab === 'timetable') {
+        const freshTeacherTt = await api.getTeacherTimetable(activeToken, localTodayStr, 7).catch(() => null);
+        if (freshTeacherTt && Array.isArray(freshTeacherTt)) {
+          const prevKeys = (currentTimetable || []).map((s) => `${s.slot_id}_${s.date}_${s.start_time}`).sort().join('|');
+          const newKeys = freshTeacherTt.map((s) => `${s.slot_id}_${s.date}_${s.start_time}`).sort().join('|');
+          if (prevKeys !== newKeys) {
+            currentTimetable = freshTeacherTt;
+            renderCurrentSpread();
+          }
+        }
+      }
+
+      // 4. Update notifications counter quietly
       const notifs = await api.getNotifications(activeToken, 20).catch(() => null);
       if (notifs && Array.isArray(notifs)) {
         allNotifications = notifs;

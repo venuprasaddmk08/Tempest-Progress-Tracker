@@ -243,6 +243,33 @@ class TimetableService:
             room=req.room,
         )
         self.db.add(slot)
+
+        # Notify all active enrolled students in this class
+        day_label = req.day_of_week.value.capitalize() if hasattr(req.day_of_week, "value") else str(req.day_of_week).capitalize()
+        mems_stmt = (
+            select(ClassMembership)
+            .where(
+                ClassMembership.class_group_id == class_id,
+                or_(
+                    ClassMembership.status == MembershipStatus.active,
+                    ClassMembership.status == "active",
+                    ClassMembership.is_active == True,
+                ),
+            )
+            .options(joinedload(ClassMembership.student).joinedload(StudentProfile.user))
+        )
+        memberships = (await self.db.execute(mems_stmt)).scalars().all()
+        for m in memberships:
+            if m.student and m.student.user:
+                notif = Notification(
+                    recipient_id=m.student.user.id,
+                    category=NotificationCategory.timetable,
+                    title=f"New Class Scheduled: {slot.subject or cg.name}",
+                    body=f"Period scheduled for {day_label} at {slot.start_time} - {slot.end_time}{f' in {slot.room}' if slot.room else ''}.",
+                    action_reference=f"class_scheduled:{slot.id}",
+                )
+                self.db.add(notif)
+
         await self.db.commit()
         await self.db.refresh(slot)
         log.info(f"Slot created: class={class_id} day={req.day_of_week} period={req.period_number}")
@@ -372,9 +399,16 @@ class TimetableService:
         self, student: StudentProfile, start_date: date, days: int = 7
     ) -> List[ScheduledClassItem]:
         """Generate dated occurrences across all active classes student is enrolled in."""
+        if not student:
+            return []
+
         mems_stmt = select(ClassMembership.class_group_id).where(
             ClassMembership.student_id == student.id,
-            ClassMembership.status == MembershipStatus.active,
+            or_(
+                ClassMembership.status == MembershipStatus.active,
+                ClassMembership.status == "active",
+                ClassMembership.is_active == True,
+            ),
         )
         class_ids = (await self.db.execute(mems_stmt)).scalars().all()
         if not class_ids:
@@ -406,13 +440,17 @@ class TimetableService:
             weekday_name = current_date.strftime("%A").lower()
 
             for s in slots:
-                day_val = s.day_of_week.value if hasattr(s.day_of_week, "value") else str(s.day_of_week)
-                if day_val.lower() == weekday_name:
+                day_val = (s.day_of_week.value if hasattr(s.day_of_week, "value") else str(s.day_of_week)).lower()
+                if day_val == weekday_name or day_val.startswith(weekday_name[:3]) or weekday_name.startswith(day_val[:3]):
                     exc = exc_map.get((s.class_group_id, curr_str, s.id)) or exc_map.get((s.class_group_id, curr_str, None))
                     is_canc = exc.is_cancelled if exc else False
                     canc_reason = exc.reason if exc else None
                     st_time = exc.rescheduled_start_time if (exc and exc.rescheduled_start_time) else s.start_time
                     end_time = exc.rescheduled_end_time if (exc and exc.rescheduled_end_time) else s.end_time
+
+                    owner = s.class_group.owner if (s.class_group and s.class_group.owner) else None
+                    t_name = owner.full_name if owner else "Faculty"
+                    t_pub_id = owner.public_id if owner else ""
 
                     items.append(
                         ScheduledClassItem(
@@ -421,14 +459,14 @@ class TimetableService:
                             period_number=s.period_number,
                             slot_id=s.id,
                             class_id=s.class_group_id,
-                            class_name=s.class_group.name,
-                            section=s.class_group.section,
-                            subject=s.subject or s.class_group.subject,
+                            class_name=s.class_group.name if s.class_group else "Class",
+                            section=s.class_group.section if s.class_group else None,
+                            subject=s.subject or (s.class_group.subject if s.class_group else "General"),
                             start_time=st_time,
                             end_time=end_time,
                             room=s.room,
-                            teacher_name=s.class_group.owner.full_name,
-                            teacher_public_id=s.class_group.owner.public_id,
+                            teacher_name=t_name,
+                            teacher_public_id=t_pub_id,
                             is_cancelled=is_canc,
                             cancellation_reason=canc_reason,
                         )
