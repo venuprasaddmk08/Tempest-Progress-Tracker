@@ -474,7 +474,7 @@ export async function refreshDashboardData() {
     const [dashboardRes, timetableRes, goalsRes, assignmentsRes, notifsRes, myClassesRes, annRes, examsRes, marksRes, invRes] =
       await Promise.allSettled([
         api.getStudentDashboard(activeToken),
-        api.getStudentTimetable(activeToken, todayStr, 14),
+        api.getStudentTimetable(activeToken, todayStr, 7),
         api.getGoals(activeToken, todayStr),
         api.getUpcomingAssignments(activeToken),
         api.getNotifications(activeToken, 30),
@@ -850,7 +850,7 @@ function renderOverviewSpread(leftEl, rightEl) {
                     </div>
                     <div class="dash-event-body">
                       <div class="dash-event-title">${escapeHtml(item.title || item.subject || 'Academic Event')}</div>
-                      <div class="dash-event-desc">${escapeHtml(item.type || 'Academic')} · ${escapeHtml(item.time || 'All Day')}</div>
+                      <div class="dash-event-desc">${escapeHtml(item.item_type || item.type || 'Academic')} · ${escapeHtml(item.start_time ? `${item.start_time}–${item.end_time}` : item.time || 'Scheduled')}</div>
                     </div>
                   </div>
                 `;
@@ -3811,16 +3811,25 @@ function getFilteredTimetable(dayIdx) {
   const targetDay = daysOfWeek[dayIdx]?.toLowerCase();
   const targetShort = targetDay ? targetDay.slice(0, 3) : '';
 
-  return currentTimetable.filter((slot) => {
+  // Calculate the target calendar date for this day in the current week ribbon
+  const today = new Date();
+  const currentDayIdx = today.getDay();
+  const diff = dayIdx - currentDayIdx;
+  const targetDate = new Date(today);
+  targetDate.setDate(today.getDate() + diff);
+  const targetDateStr = getLocalDateStr(targetDate);
+
+  const matched = currentTimetable.filter((slot) => {
     if (!slot) return false;
-    const d = (slot.day_of_week || '').toLowerCase();
-    const dayMatches =
-      d === targetDay ||
-      d === targetShort ||
-      d.includes(targetDay) ||
-      (targetDay && targetDay.includes(d)) ||
-      (slot.date && new Date(slot.date + 'T00:00:00').getDay() === dayIdx);
-    if (!dayMatches) return false;
+
+    // Match by exact occurrence date if present, or day of week if raw slot
+    if (slot.date) {
+      if (slot.date !== targetDateStr) return false;
+    } else {
+      const d = (slot.day_of_week || '').toLowerCase();
+      const dayMatches = d === targetDay || d === targetShort || d.includes(targetDay);
+      if (!dayMatches) return false;
+    }
 
     if (timetableSearchQuery && timetableSearchQuery.trim()) {
       const q = timetableSearchQuery.trim().toLowerCase();
@@ -3831,6 +3840,21 @@ function getFilteredTimetable(dayIdx) {
     }
     return true;
   });
+
+  // Deduplicate: ensure every class period appears at most once per slot/timing
+  const seen = new Set();
+  const result = [];
+  for (const s of matched) {
+    const key = `${s.slot_id || ''}_${s.date || ''}_${s.period_number || ''}_${s.start_time || ''}_${s.class_id || s.subject || ''}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(s);
+    }
+  }
+
+  // Sort chronologically by start_time
+  result.sort((a, b) => (a.start_time || '').localeCompare(b.start_time || ''));
+  return result;
 }
 
 function renderPeriodsList(periods) {
@@ -4069,7 +4093,7 @@ function initLiveSyncEngine() {
       // 3. Timetable Live Sync: keeps scheduled periods up-to-date in real-time
       const localTodayStr = getLocalDateStr();
       if (!isTeacher) {
-        const freshTimetable = await api.getStudentTimetable(activeToken, localTodayStr, 14).catch(() => null);
+        const freshTimetable = await api.getStudentTimetable(activeToken, localTodayStr, 7).catch(() => null);
         if (freshTimetable && Array.isArray(freshTimetable)) {
           const prevKeys = (currentTimetable || []).map((s) => `${s.slot_id}_${s.date}_${s.start_time}`).sort().join('|');
           const newKeys = freshTimetable.map((s) => `${s.slot_id}_${s.date}_${s.start_time}`).sort().join('|');
